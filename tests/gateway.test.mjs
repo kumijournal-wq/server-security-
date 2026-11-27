@@ -27,7 +27,7 @@ test('health distinguishes startup and readiness while startup calls never reach
   const server = createGateway({ isReady: () => ready, callWebhook: async () => { calls++; } });
   let health = await send(server, '/health', { method: 'GET' });
   assert.equal(health.status, 503);
-  assert.deepEqual(health.body, { app: 'n8n-site-check', edition: 127, mode:'url-only', workflowId:'SiteSignalReview30', ready: false });
+  assert.deepEqual(health.body, { app: 'n8n-site-check', edition: 127, mode:'url-only', workflowId:'SiteSignalReview25', ready: false });
   for (const [path, method] of [['/','GET'], ['/api/sample','POST'], ['/api/check','POST']]) {
     const res = await send(server, path, { method });
     assert.equal(res.status, 503);
@@ -65,12 +65,12 @@ test('forwards only the interpreted URL or sample mode to the fixed n8n webhook'
   }});
   const headers = {origin: 'http://' + localHost, cookie: 'browser-only', authorization: 'browser-only'};
   const form = JSON.stringify({url: ' https://page.site.jp/news ', mode: 'sample', answers:{25:'pass'}, score:100, unused:true});
-  for (const path of ['/api/check','/api/sample']) {
+  for (const path of ['/api/check','/api/sample','/api/entry']) {
     const res = await send(server, path, {body: form, headers});
     assert.equal(res.status, 200);
     assert.deepEqual(res.body, sample);
   }
-  assert.deepEqual(calls.map(c => JSON.parse(c.config.body)), [{url: 'https://page.site.jp/news'}, {mode: 'sample'}]);
+  assert.deepEqual(calls.map(c => JSON.parse(c.config.body)), [{url: 'https://page.site.jp/news'}, {mode: 'sample'},{url:'https://page.site.jp/news',scope:'entry'}]);
   for (const { url, config } of calls) {
     assert.equal(url, WEBHOOK);
     assert.equal(config.method, 'POST');

@@ -2,7 +2,8 @@
   "ok": true,
   "report": {
     "edition": 127,
-    "revision": 3,
+    "revision": 4,
+    "scope": "full",
     "mode": "url-only",
     "url": "https://sample.example/",
     "requestedUrl": "https://sample.example/",
@@ -742,7 +743,7 @@
         "title": "DNSSECの信頼の連鎖",
         "priority": "medium",
         "status": "unknown",
-        "evidence": "対象ホストのアドレス応答について、ローカルのDNSSEC検証器から有効な検証結果を取得できませんでした。",
+        "evidence": "対象ホストのアドレス応答について、DNSSEC検証器で確かめた結果を取得できませんでした。",
         "advice": "ゾーン署名を有効にして対応するDSを上位に登録し、鍵更新時も名前解決が続くことを検証します。",
         "source": "auto",
         "id": "ref-67"
@@ -840,8 +841,8 @@
         "category": "HTTP応答・エラー処理",
         "title": "観測した公開資料の未検出・削除応答",
         "priority": "medium",
-        "status": "unknown",
-        "evidence": "実際に取得したURLに404・410の応答がなく、未登録ページの振る舞いを確認できません。",
+        "status": "pass",
+        "evidence": "スタイルシートへの要求で HTTP 404 を観測しました。この判定は当該URLの状態コードだけを評価します。",
         "advice": "未登録・削除済みのページには適切な404または410を設定し、案内ページの本文とHTTP状態をそろえます。",
         "source": "auto",
         "id": "ref-76"
@@ -851,8 +852,8 @@
         "category": "HTTP応答・エラー処理",
         "title": "本番エラーの利用者向け表示",
         "priority": "high",
-        "status": "unknown",
-        "evidence": "観測した公開資料には評価できるエラー応答がなく、利用者向けのエラー表示を確定できません。",
+        "status": "warn",
+        "evidence": "観測したエラー応答（スタイルシート）の中に、デバッグ用の識別子またはリンクをヘッダーで告知する応答がありました。エラー本文は未評価です。",
         "advice": "本番で詳細エラー表示を無効化し、調査用ログはリクエスト識別子で利用者向け画面と対応付けます。",
         "source": "auto",
         "id": "ref-77"
@@ -862,8 +863,8 @@
         "category": "HTTP応答・エラー処理",
         "title": "観測できたエラー応答の保護ヘッダー",
         "priority": "medium",
-        "status": "unknown",
-        "evidence": "今回の公開資料の取得では比較できるエラー応答ヘッダーがありません。",
+        "status": "warn",
+        "evidence": "正常HTMLとエラー応答1件で、種類に応じて保護ヘッダーを比較しました。エラーを観測した資料はスタイルシートです。いずれかのエラー応答に CSP がありません。",
         "advice": "アプリとCDNのエラー応答にも必要なCSP、nosniff、キャッシュ方針を適用し、状態コード別にテストします。",
         "source": "auto",
         "id": "ref-78"
@@ -1346,8 +1347,8 @@
         "category": "公開ファイル・情報露出",
         "title": "下層・エラー応答の製品情報とデバッグ表示",
         "priority": "medium",
-        "status": "unknown",
-        "evidence": "追加の公開HTML 1件と、取得時に識別したエラー応答 0件のヘッダーを集計しました。エラー本文の詳細表示までは確認できません。",
+        "status": "warn",
+        "evidence": "追加の公開HTML 1件と、エラー応答 1件（スタイルシート）のヘッダーを集計しました。版数形式の表記があります。エラー応答がデバッグ用の識別子またはリンクを告知しました。",
         "advice": "CDN、アプリ、エラー用テンプレートに共通の情報制御を適用し、リリース確認対象に下層ページも含めます。",
         "source": "auto",
         "id": "ref-122"
@@ -1408,18 +1409,18 @@
         "id": "ref-127"
       }
     ],
-    "score": 93,
+    "score": 91,
     "grade": "A",
     "summary": {
-      "pass": 80,
-      "warn": 11,
+      "pass": 81,
+      "warn": 14,
       "fail": 2,
-      "unknown": 25,
+      "unknown": 21,
       "na": 9
     },
     "coverage": {
-      "assessed": 93,
-      "unknown": 25,
+      "assessed": 97,
+      "unknown": 21,
       "notApplicable": 9
     }
   }

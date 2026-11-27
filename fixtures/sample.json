@@ -88,6 +88,7 @@
     "oauthCodePkce": 0,
     "oauthWeakChallenge": 0,
     "oauthInsecureEndpoint": 0,
+    "hasNavigationMarkup": true,
     "sessionParameterLinks": 0,
     "sessionUrlReferences": 3,
     "sessionUrlUnknown": 0,
@@ -301,6 +302,7 @@
         "oauthCodePkce": 0,
         "oauthWeakChallenge": 0,
         "oauthInsecureEndpoint": 0,
+        "hasNavigationMarkup": true,
         "sessionParameterLinks": 0,
         "sessionUrlReferences": 1,
         "sessionUrlUnknown": 0,
@@ -399,6 +401,18 @@
       "entries": 2,
       "publicMatches": 2,
       "invalid": 0
+    }
+  },
+  "stylesheetResponse": {
+    "state": "observed",
+    "status": 404,
+    "errorHeaders": {
+      "debugHeader": true,
+      "html": true,
+      "hsts": true,
+      "csp": false,
+      "nosniff": true,
+      "versionShown": true
     }
   }
 }

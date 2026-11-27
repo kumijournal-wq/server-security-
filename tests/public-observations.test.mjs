@@ -91,7 +91,10 @@ test('reduces only bounded manifest JSON object responses to delivery facts', as
   for (const [response,state] of cases) {
     fixture.queue.push(response);
     const facts = await readManifest(manifest,address,signal);
-    assert.deepEqual(facts,{state,status:response.status ?? 200});
+    const {errorHeaders,...base}=facts;
+    assert.deepEqual(base,{state,status:response.status ?? 200});
+    if (base.status>=400) assert.deepEqual(errorHeaders,{debugHeader:false,html:false,hsts:false,csp:false,nosniff:false,versionShown:false});
+    else assert.equal(errorHeaders,undefined);
   }
   assert.deepEqual(fixture.requests,cases.map(() => manifest.pathname));
 });

@@ -1,7 +1,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import { isIP } from 'node:net';
-import { summarizeSecurityTxt } from './policy-auto.mjs';
+import { publicErrorHeaders, summarizeSecurityTxt } from './policy-auto.mjs';
 
 function connection(page, address, signal) {
   return { hostname:address, family:isIP(address), agent:false, signal, maxHeaderSize:32768,
@@ -61,7 +61,9 @@ export async function readSecurityPolicy(page,address,signal,now) {
 
 export async function readManifest(page,address,signal) {
   const raw=await readPublicFile(page,address,signal);
-  if ([404,410].includes(raw.status)) return {state:'missing',status:raw.status};
+  if (raw.status>=400 && raw.status<=599) {
+    return {state:[404,410].includes(raw.status)?'missing':'unavailable',status:raw.status,errorHeaders:publicErrorHeaders(raw.headers)};
+  }
   if (raw.status!==200 || raw.truncated) return {state:'unavailable',status:raw.status};
   if (!/^application\/(?:manifest\+json|json)(?:\s*;|$)/i.test(raw.contentType)) return {state:'invalid',status:raw.status};
   try {

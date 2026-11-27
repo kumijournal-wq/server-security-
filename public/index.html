@@ -25,7 +25,7 @@
       <div class="intro-copy">
         <p class="kicker"><span class="kicker-line" aria-hidden="true"></span>n8n ワークフロー</p>
         <h1 id="title">Webサイトの<br>セキュリティ設定診断<span class="title-stop" aria-hidden="true">.</span></h1>
-        <p class="lead">管理しているサイトのURLを入力すると、公開ページとDNSの情報から13分類・127項目の診断結果と対策を表示します。</p>
+        <p class="lead">サイトのURLを入力すると、n8nが公開情報をもとに13分類・127項目を診断し、項目ごとの根拠と対策を表示します。</p>
       </div>
       <figure class="diagram" aria-label="HTTPS接続で取得する情報の例。TLS、HTTPヘッダー、Cookie属性。">
         <div class="diagram-grid" aria-hidden="true"></div>
@@ -50,7 +50,7 @@
           <div class="input-wrap"><span class="link-icon" aria-hidden="true"></span><input id="target" name="url" type="text" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="2048" placeholder="https://example.jp/" aria-describedby="target-hint" required></div>
           <button type="submit" id="run" class="primary">診断を開始</button>
         </div>
-        <p class="form-hint" id="target-hint">管理しているサイトのURLを入力してください。ドメイン名だけでも診断できます。</p>
+        <p class="form-hint" id="target-hint">公開版では入力したページと、そこから直接参照する同一オリジンのCSSを最大1件確認します。運営者が登録したドメインは、下層ページ・関連資料・公開DNSも診断します。</p>
       </form>
       <p id="progress" class="feedback" role="status" aria-live="polite"></p>
       <div id="error" class="error" role="alert" hidden></div>
@@ -76,7 +76,7 @@
         <article><div class="scope-symbol sym-headers" aria-hidden="true"><i></i><i></i><i></i></div><h3>HTTPヘッダー</h3><p>応答ヘッダーから、コンテンツの読み込みやページの埋め込みを制御する設定を読み取ります。</p></article>
         <article><div class="scope-symbol sym-cookie" aria-hidden="true"><i></i><i></i></div><h3>HTML・DNS・運用設定</h3><p>フォームや外部資産の読み込み、メールのなりすまし対策、公開ファイルの管理を点検します。</p></article>
       </div>
-      <p class="scope-note">指定ページとそこからリンクされた案内ページを合わせて最大5ページ、公開DNS、HTTPSへの転送、公開ポリシーを確認します。認証後のアクセス権など、公開情報では判定できない項目には理由と対策を表示します。</p>
+      <p class="scope-note">入口診断は入力した1ページの応答、証明書、HTMLを確認します。そのHTMLが同一オリジンのCSSを直接参照していれば、最大1件のHTTPステータスとヘッダーも確認します。詳細診断ではリンク先の案内ページを含む最大5ページ、関連資料、公開DNSを調べます。判定できない項目には理由と対策を表示します。</p>
     </section>
   </main>
   <footer><div class="shell footer-inner"><span class="footer-brand">Site Signal</span><span>Powered by n8n</span></div></footer>

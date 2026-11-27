@@ -11,8 +11,8 @@ const assets = new Map([
 ]);
 const root = new URL('../public/', import.meta.url);
 export const WEB_PORT = 17840;
-export const WORKFLOW_ID = 'SiteSignalReview30';
-export const WEBHOOK_PATH = 'site-check-review-30';
+export const WORKFLOW_ID = 'SiteSignalReview25';
+export const WEBHOOK_PATH = 'site-check-review-25';
 export const WEBHOOK = 'http://127.0.0.1:17841/webhook/'+WEBHOOK_PATH;
 
 function send(res, status, data, type='application/json; charset=utf-8') {
@@ -45,7 +45,7 @@ export function createGateway({port=WEB_PORT, callWebhook=fetch, isReady=()=>tru
       try { return send(res,200,await readFile(new URL(name,root)),type); }
       catch { return fail(res,404,'NOT_FOUND','ファイルが見つかりません。'); }
     }
-    if (req.method!=='POST' || !['/api/check','/api/sample'].includes(req.url)) return fail(res,404,'NOT_FOUND','ページが見つかりません。');
+    if (req.method!=='POST' || !['/api/check','/api/sample','/api/entry'].includes(req.url)) return fail(res,404,'NOT_FOUND','ページが見つかりません。');
     if (req.headers.origin && req.headers.origin!=='http://'+req.headers.host) return fail(res,403,'ORIGIN','同じ診断画面から実行してください。');
     if (req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json') return fail(res,415,'CONTENT_TYPE','JSON形式で送信してください。');
     let input;
@@ -53,7 +53,7 @@ export function createGateway({port=WEB_PORT, callWebhook=fetch, isReady=()=>tru
     catch (error) { return fail(res,error.message==='size'?413:400,'INVALID_INPUT','入力の形式または長さを確認してください。'); }
     const isSample=req.url==='/api/sample';
     if (!isSample && (typeof input?.url!=='string' || !input.url.trim() || input.url.length>2048)) return fail(res,400,'URL_REQUIRED','診断する公開ページのURLを入力してください。');
-    const payload=isSample ? {mode:'sample'} : {url:input.url.trim()};
+    const payload=isSample ? {mode:'sample'} : {url:input.url.trim(),...(req.url==='/api/entry'?{scope:'entry'}:{})};
     if (pending>=6) return fail(res,429,'BUSY','実行中の診断が終了してからもう一度お試しください。');
     pending++;
     try {

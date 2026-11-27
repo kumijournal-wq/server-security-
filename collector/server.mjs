@@ -26,7 +26,7 @@ function readInput(req) {
       let data;
       try { data = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { /* rejected below */ }
       if (!data || typeof data.url !== 'string') finish(reject, invalidBody());
-      else finish(resolve, data.url);
+      else finish(resolve, {url:data.url,scope:data.scope==='entry'?'entry':'full'});
     };
     const onAbort = () => finish(reject, invalidBody());
     const timer = setTimeout(() => finish(reject, new ObservationError('TIMEOUT', '入力の受信がタイムアウトしました。', 408)), 5000);
@@ -52,7 +52,8 @@ export function makeCollector({ inspect = observe, limit = 4 } = {}) {
       if (active >= limit) throw busy();
       active++;
       started = true;
-      const snapshot = await inspect(await readInput(req));
+      const {url,scope}=await readInput(req);
+      const snapshot = await inspect(url,{scope});
       res.end(JSON.stringify({ ok: true, snapshot }));
     } catch (err) {
       const known = err instanceof ObservationError;

@@ -11,6 +11,11 @@
   const results = find("results");
   const statusNames = { pass: "良好", warn: "要確認", fail: "要改善", na: "対象外", unknown: "判定不能" };
   const filterOrder = ["all", "fail", "warn", "pass", "unknown", "na"];
+  if (location.protocol === "file:") {
+    find("target-hint").textContent = "「サンプル結果を見る」で、架空サイトの127項目を確認できます。URLを入力して診断するときは診断サービスを開いてください。";
+  } else if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
+    find("target-hint").textContent = "このローカル版では、管理しているサイトのURLを入力すると、下層ページ・関連資料・公開DNSを含む詳細診断を行います。";
+  }
   let busy = false;
   let previouslyOpen = [];
   const dom = (tag, className, content) => {
@@ -135,6 +140,11 @@
     meta.append(dom("p", "report-url", report.url));
     const date = formatDate(report.checkedAt);
     if (date) meta.append(dom("p", "report-date", "診断日時　" + date));
+    if (report.scope === "entry") {
+      meta.append(dom("p", "scope-result score-hint", "入口診断　指定した1ページと、そこから直接参照する同一オリジンのCSS最大1件が対象です。CSSはHTTPステータスとヘッダーを確認します。"));
+    } else if (report.scope === "full") {
+      meta.append(dom("p", "scope-result score-hint", "詳細診断　指定ページ、リンクされた案内ページ、関連資料、公開DNSを対象にしています。"));
+    }
     const scored = report.checks.filter(check => ["pass", "warn", "fail"].includes(check.status)).length;
     meta.append(dom("p", "score-hint", "採点対象 " + scored + " / " + report.checks.length + " 項目"));
     meta.append(dom("p","score-hint","観測したHTML "+report.pagesObserved+"ページ　／　判定不能 "+report.summary.unknown+"項目　／　対象外 "+report.summary.na+"項目"));
@@ -167,6 +177,8 @@
   const previousSampleUnknown = new Set([25,26,41,43,49,52,67,68,71,72,73,74,75,76,77,78,79,99,101,102,103,105,110,111,112,113,114,115,116,122,123,124,125,126,127]);
 
   const remainingSampleUnknown = new Set([25,26,43,49,52,67,68,73,74,75,76,77,78,79,99,101,102,103,105,110,111,112,113,114,115,116,122,125,126,127]);
+  const prior25 = new Set([25,67,68,73,74,75,76,77,78,79,99,101,102,103,110,111,112,113,114,115,116,122,125,126,127]);
+  const comparisonItems = new Map([["review25",prior25],["review30",remainingSampleUnknown],["review",previousSampleUnknown]]);
 
   function buildChecks(checks, state, sampleRevision) {
     const section = dom("section", "report-section");
@@ -185,7 +197,8 @@
     const categories = [...new Set(checks.map(check => check.category))];
     const category = makeSelect("分類",[["all","すべての分類"],...categories.map(c=>[c,c])],state.category);
     const ranges=[["all","全127項目"]];
-    if (sampleRevision>=3) ranges.push(["review30","前回判定不能だった30項目"]);
+    if (sampleRevision>=4) ranges.push(["review25","前回判定不能だった25項目"]);
+    if (sampleRevision>=3) ranges.push(["review30",sampleRevision>=4 ? "v2で判定不能だった30項目" : "前回判定不能だった30項目"]);
     ranges.push(["review","初版で判定不能だった35項目"]);
     const comparison = sampleRevision>=2 ? makeSelect("表示する項目",ranges,"all") : null;
     const searchLabel=dom("label","tool-label","番号・項目名で検索");
@@ -214,7 +227,7 @@
     }
     function refresh() {
       const shown=new Set(); let total=0;
-      const selection=comparison?.value==="review30" ? remainingSampleUnknown : comparison?.value==="review" ? previousSampleUnknown : null;
+      const selection=comparisonItems.get(comparison?.value);
       const currentCounts={all:0,pass:0,warn:0,fail:0,na:0,unknown:0};
       const query=state.query.trim().toLowerCase().normalize("NFKC");
       rows.forEach((row,c)=>{

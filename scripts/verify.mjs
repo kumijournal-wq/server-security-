@@ -11,7 +11,7 @@ async function post(path,body,headers={}) {
 }
 function verifyReport(report) {
   assert.equal(report.mode,'url-only');
-  assert.equal(report.revision,3);
+  assert.equal(report.revision,4);
   assert.deepEqual(report.checks.map(item=>item.number),Array.from({length:127},(_,i)=>i+1));
   assert.equal(new Set(report.checks.map(item=>item.advice)).size,127);
   for (const item of report.checks) {

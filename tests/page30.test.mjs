@@ -62,3 +62,18 @@ test('paste proof covers effective password controls and declines ambiguous pres
   assert.equal(results(html('<fieldset disabled><legend>'+input+'</legend></fieldset>')).get(105).status,'pass');
   assert.equal(results(html('<input type="password" readonly>')).get(105).status,'warn');
 });
+
+test('authorization links are inapplicable only in observed documents with no possible navigation',()=>{
+  const plain=html('<p>Hours</p><script>const day=7;</script>');
+  const status=(markup,rest)=>results(html(markup),rest).get(127).status;
+  assert.equal(results(plain).get(127).status,'na');
+  assert.equal(results({...plain,hasNavigationMarkup:undefined}).get(127).status,'unknown');
+  for (const markup of ['<a href="/start">Continue</a>','<area href="#">','<link rel="authorization_endpoint" href="/go">',
+    '<form method="post"></form>','<noscript><a href="/go">Go</a></noscript>',
+    '<meta http-equiv="refresh" content="0; url=/go">','<script>run()</script>',script,'<iframe></iframe>']) {
+    assert.equal(status(markup),'unknown',markup);
+  }
+  assert.equal(results(plain,{pages:[{html:html('<a href="/start">Go</a>')}]}).get(127).status,'unknown');
+  const a='<a href="https://id.example/?client_id=c&amp;response_type=code&amp;code_challenge_method=S256&amp;code_challenge='+('a'.repeat(43))+'">Go</a>';
+  assert.equal(results(plain,{pages:[{html:html(a)}]}).get(127).status,'pass');
+});

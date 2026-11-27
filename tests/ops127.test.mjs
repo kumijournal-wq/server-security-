@@ -119,3 +119,16 @@ test('normal published page metadata may support warnings, without fetching exte
   assert.doesNotMatch(JSON.stringify(headers),/private|path|TRACE|n\/1/);
   assert.equal(find({pages:[{opsHeaders:summarizeOpsHeaders({allow:['GET, HEAD']})}]},124).status,'unknown');
 });
+
+test('error checks accept observed manifest and stylesheet statuses without inferring error body content',()=>{
+  const headers={'content-security-policy':"default-src 'self'",'x-content-type-options':'nosniff'};
+  const errorHeaders={csp:false,html:true,nosniff:true,hsts:false,debugHeader:false,versionShown:false};
+  for (const key of ['manifest','stylesheetResponse']) {
+    const snapshot={headers,[key]:{status:404,state:'observed',errorHeaders}};
+    for (const [num,status] of [[76,'pass'],[77,'unknown'],[78,'warn'],[122,'unknown']]) assert.equal(find(snapshot,num).status,status,'No.'+num);
+    const debug={...snapshot,[key]:{status:503,state:'observed',errorHeaders:{...errorHeaders,debugHeader:true}}};
+    for (const [num,status] of [[76,'unknown'],[77,'warn'],[78,'warn'],[122,'warn']]) assert.equal(find(debug,num).status,status,'No.'+num);
+    const ok={headers,[key]:{state:'observed',status:200,errorHeaders:{...errorHeaders,debugHeader:true,versionShown:true}}};
+    for (const n of [76,77,78,122]) assert.equal(find(ok,n).status,'unknown');
+  }
+});

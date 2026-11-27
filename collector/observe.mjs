@@ -1,6 +1,7 @@
 import { Resolver } from 'node:dns/promises';
 import https from 'node:https';
 import { readPublicGuidance } from './public35.mjs';
+import { publicErrorHeaders } from './policy-auto.mjs';
 import { observeDnssec } from './dnssec35.mjs';
 import { httpEntryHead, readSecurityPolicy, readManifest } from './public-observations.mjs';
 import { createGunzip, createBrotliDecompress, createInflate } from 'node:zlib';
@@ -12,6 +13,7 @@ import { extraHeaderSnapshot } from './headers127.mjs';
 import { isIP } from 'node:net';
 import { isPublicAddress } from './public-address.mjs';
 import { inspectDeclaredAssets } from './assets30.mjs';
+import { observeStylesheet } from './stylesheet25.mjs';
 export {isPublicAddress};
 
 export class ObservationError extends Error {
@@ -129,9 +131,9 @@ export function singleGet(page, address, signal, get = https.get) {
         const cipher=socket.getCipher?.();
         const tls={authorized:socket.authorized===true, validTo:Number.isFinite(expiration)?new Date(expiration).toISOString():null,
           protocol:socket.getProtocol(),cipher:cipher?.standardName || cipher?.name || null,ocspStapled:stapled,ocspAdvertised:cert ? Object.keys(cert.infoAccess || {}).some(key=>/^OCSP - URI$/i.test(key)) : null};
-        let links=[],manifestPath=null,sources=[];
-        const html=await pageFacts(response,page,signal,{onPublicLinks:paths=>{links=paths;},onManifest:path=>{manifestPath=path;},onScriptSources:refs=>{sources=refs;}});
-        resolve({statusCode:response.statusCode,headers:response.headersDistinct,tls,html,links,manifestPath,sources});
+        let links=[],manifestPath=null,sources=[],cssPath=null;
+        const html=await pageFacts(response,page,signal,{onPublicLinks:paths=>{links=paths;},onManifest:path=>{manifestPath=path;},onScriptSources:refs=>{sources=refs;},onStylesheet:path=>{cssPath=path;}});
+        resolve({statusCode:response.statusCode,headers:response.headersDistinct,tls,html,links,manifestPath,sources,cssPath});
       } catch (err) { reject(err); }
       finally { response.destroy(); }
     });
@@ -284,7 +286,7 @@ function sameSiteRedirect(page,raw) {
 
 export async function observe(input, {
   resolve=resolveHost, request=singleGet, mailDns=observeDns, head=httpEntryHead,
-  policy=readSecurityPolicy, manifest=readManifest, guidance=readPublicGuidance, dnssec=observeDnssec, assets=inspectDeclaredAssets, timeout=18000, now=()=>new Date(),
+  policy=readSecurityPolicy, manifest=readManifest, guidance=readPublicGuidance, dnssec=observeDnssec, assets=inspectDeclaredAssets, stylesheet=observeStylesheet, scope='full', timeout=18000, now=()=>new Date(),
 }={}) {
   // For a supplied HTTP URL, first examine the page over HTTPS. HTTP is used only for HEAD /.
   const value=typeof input==='string' ? input.trim() : input;
@@ -320,7 +322,7 @@ export async function observe(input, {
       if ([301,302,303,307,308].includes(raw.statusCode) && raw.headers.location?.length===1) {
         try { redirectDowngrade=new URL(raw.headers.location[0],current).protocol==='http:'; } catch { /* No valid redirect. */ }
       }
-      const next=sameSiteRedirect(current,raw);
+      const next=scope==='entry' ? null : sameSiteRedirect(current,raw);
       if (!next || visited.has(next.href) || hop===2) break;
       if (next.hostname!==current.hostname) address=await resolveAddress(next.hostname);
       current=next;
@@ -335,6 +337,13 @@ export async function observe(input, {
   }
 
   const aux=budget(4200);
+  const cssResponse=!failure && raw?.cssPath
+    ? stylesheet(current,address,aux,raw.cssPath).catch(()=>null) : null;
+  if (scope==='entry') {
+    const stylesheetResponse=await cssResponse;
+    return {...snapshot,...(stylesheetResponse?{stylesheetResponse}:{}),scope:'entry',requestedUrl,
+      redirectDowngrade,redirectHops:0,pages:[],coveragePages:{requested:0,observed:0}};
+  }
   // All requests reuse a public address verified for the final hostname. Additional page links
   // originate from conventional navigation. Their responses never trigger further navigation.
   const candidates=[...new Set(!failure ? raw?.links || [] : [])].filter(path=>
@@ -348,11 +357,14 @@ export async function observe(input, {
     const target=new URL(path,current);
     try {
       const result=await request(target,address,aux);
+      if (result.tls?.authorized===true && result.statusCode>=400 && result.statusCode<=599) {
+        return {error:{state:'observed',status:result.statusCode,errorHeaders:publicErrorHeaders(result.headers)}};
+      }
       const child=summarizeResponse(target,result,now());
       return {summary:{...child,isHomepage:target.pathname==='/'},document:assetInput(child,result)};
     } catch {return null;}
   }));
-  const successful=linkedPages.then(rows=>rows.filter(Boolean));
+  const successful=linkedPages.then(rows=>rows.filter(row=>row?.summary));
   const loadPages=successful.then(rows=>rows.map(row=>row.summary));
   const scriptFacts=failure ? null : successful.then(rows=>assets(
     [assetInput(snapshot,raw),...rows.map(row=>row.document)],
@@ -373,6 +385,8 @@ export async function observe(input, {
   if (Array.isArray(checkedScripts) && checkedScripts.length===pages.length+1) {
     [snapshot,...pages].forEach((summary,i)=>{summary.scriptAssets=checkedScripts[i];});
   }
-  return {...snapshot,requestedUrl,redirectDowngrade,dns,dnssec:dnssecFacts,publicGuidance,httpEntry,securityTxt,manifest:manifestFacts,pages,
+  const linkedPageErrors=(await linkedPages).filter(row=>row?.error).map(row=>row.error);
+  const stylesheetResponse=await cssResponse;
+  return {...snapshot,...(stylesheetResponse?{stylesheetResponse}:{}),requestedUrl,redirectDowngrade,dns,dnssec:dnssecFacts,publicGuidance,httpEntry,securityTxt,manifest:manifestFacts,pages,linkedPageErrors,
     redirectHops:visited.size-1,coveragePages:{requested:candidates.length,observed:pages.length}};
 }

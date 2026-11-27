@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { observeStylesheet } from '../collector/stylesheet25.mjs';
 import {inspectDeclaredAssets} from '../collector/assets30.mjs';
 import { samplePublicGuidance } from './sample-public35.mjs';
 import { summarizeResponse } from '../collector/observe.mjs';
@@ -7,7 +8,7 @@ import { summarizeSecurityTxt } from '../collector/policy-auto.mjs';
 import { observeDns } from '../collector/dns127.mjs';
 import { httpEntryHead } from '../collector/public-observations.mjs';
 // Replay the exact two pages and public settings used in the first URL-only edition.
-export async function makeSampleSnapshot() {
+export async function makeSampleSnapshot({includeStylesheet=true}={}) {
   const origin=new URL('https://sample.example/');
   const now=new Date('2026-11-27T04:00:00.000Z');
   const contentType='text/html; charset=utf-8';
@@ -23,10 +24,10 @@ export async function makeSampleSnapshot() {
   function htmlPage(path,title,head,body,extra){
     const url=new URL(path,origin);
     const bytes=Buffer.from('<!doctype html><html lang="ja"><head><meta charset="utf-8"><title>'+title+'</title><link rel="canonical" href="'+url.href+'"><link rel="stylesheet" href="/assets/main.css">'+head+'</head><body>'+body+'</body></html>');
-    let links=[],manifestPath,sources=[];
-    const html=summarizeHtml(bytes,{url:url.href,contentType,onPublicLinks:v=>{links=v;},onManifest:v=>{manifestPath=v;},onScriptSources:v=>{sources=v;}});
+    let links=[],manifestPath,sources=[],cssPath;
+    const html=summarizeHtml(bytes,{url:url.href,contentType,onPublicLinks:v=>{links=v;},onManifest:v=>{manifestPath=v;},onScriptSources:v=>{sources=v;},onStylesheet:v=>{cssPath=v;}});
     assert.ok(html.parsed,html.reason);
-    return {snapshot:summarizeResponse(url,{statusCode:200,tls,headers:{...headers,...extra},html},now),links,manifestPath,assetInput:{url:url.href,html,headers,sources}};
+    return {snapshot:summarizeResponse(url,{statusCode:200,tls,headers:{...headers,...extra},html},now),links,manifestPath,cssPath,assetInput:{url:url.href,html,headers,sources}};
   }
   const home=htmlPage('/','海辺の図書室','<link rel="manifest" href="/site.webmanifest"><script defer src="https://static.example.invalid/shelf-v2.4.1.js"></script>',
     '<nav><a href="/about">図書室について</a></nav><h1>海辺の図書室</h1><form method="post" action="/account"><input name="reader" autocomplete="username"><input type="password" name="password" autocomplete="current-password" minlength="12"><input type="hidden" name="csrf_token" value=""><button>読者ページへ</button></form><a href="https://reading.example.invalid/" target="_blank" rel="noopener noreferrer">読書案内</a>',
@@ -66,6 +67,19 @@ export async function makeSampleSnapshot() {
   // The fictional site's original records contain no validated DNSSEC answer.
   fixture.dnssec={state:'unavailable',rrType:'A'};
   fixture.publicGuidance=await samplePublicGuidance(origin,pages);
+  // The v3 pages already share this stylesheet. v4 adds one fictional response
+  // to illustrate a broken link and error-header findings on a normal asset GET.
+  if (includeStylesheet) {
+    assert.equal(home.cssPath,'/assets/main.css');
+    assert.equal(about.cssPath,home.cssPath);
+    fixture.stylesheetResponse=await observeStylesheet(origin,'93.184.216.34',new AbortController().signal,home.cssPath,(opts,cb)=>{
+      assert.equal(opts.path,home.cssPath);
+      assert.equal(opts.method,'GET');
+      cb({statusCode:404,headersDistinct:{'content-type':['text/html; charset=utf-8'],server:['DemoHost/1.0'],
+        'x-debug-token':['fictional'],'strict-transport-security':['max-age=86400'],'x-content-type-options':['nosniff']},destroy(){}});
+      return {on(){}};
+    });
+  }
   const json=JSON.stringify(fixture);
   assert.doesNotMatch(json,/@|synthetic|\.invalid|192\.0\.2/);
   assert.equal(fixture.securityTxt.syntax,true);

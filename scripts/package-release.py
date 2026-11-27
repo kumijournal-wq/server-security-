@@ -1,0 +1,86 @@
+"""Package the built workflow, offline report and sources without local runtime data."""
+
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+
+
+ROOT = Path(__file__).resolve().parent.parent
+DIST = ROOT / "配布"
+LABELS = {"pass": "良好", "warn": "要確認", "fail": "要改善", "unknown": "判定不能", "na": "対象外"}
+
+
+def sample_report(report):
+    checks = report["checks"]
+    if [row["number"] for row in checks] != list(range(1, 128)):
+        raise ValueError("127項目のサンプルをビルドしてから配布ファイルを作成してください。")
+    lines = [
+        "# Site Signal｜URL自動診断のサンプルレポート",
+        "",
+        "架空サイト「海辺の図書室」の公開2ページ・JavaScript・DNS・公開資料に、"
+        "以前から参照されていたCSSファイルの架空の404応答を加えたサンプルです。"
+        "この応答で新たに確認できた4項目と旧データでの結果は"
+        "[25項目の見直し表](25項目の見直し.md)にあります。",
+        "",
+        f"**{report['score']}点・{report['grade']}評価**　採点対象 {report['coverage']['assessed']} / 127項目",
+        "",
+        "　".join(f"{label} {report['summary'][key]}件" for key, label in LABELS.items()),
+        "",
+    ]
+    for category in dict.fromkeys(row["category"] for row in checks):
+        lines.extend(["## " + category, ""])
+        for row in checks:
+            if row["category"] != category:
+                continue
+            advice_label = {"na": "該当する場合の対策", "pass": "維持する設定"}.get(row["status"], "対策")
+            lines.extend([
+                f"### No.{row['number']}　{row['title']}", "", f"**{LABELS[row['status']]}**", "",
+                row["evidence"], "", f"**{advice_label}**　{row['advice']}", "",
+            ])
+    return "\n".join(lines).encode("utf-8")
+
+
+def source_paths():
+    paths = {Path(name) for name in (
+        ".gitignore", "README.md", "起動.command", "deploy/cloudflare.md", "scripts/package-release.py", "public/sample.json",
+        "配布/25項目の見直し.md", "配布/サンプル診断レポート.md",
+    )}
+    for pattern in (
+        "collector/*.mjs", "fixtures/*.json", "fixtures/*.mjs", "public/*.html", "public/*.js", "public/*.css",
+        "rules/*.js", "scripts/*.mjs", "tests/*.test.mjs", "web/*.mjs", "workflows/*.json",
+    ):
+        paths.update(p.relative_to(ROOT) for p in ROOT.glob(pattern) if not p.name.startswith("."))
+    return sorted(paths)
+
+
+def main():
+    report = json.loads((ROOT / "public/sample.json").read_text(encoding="utf-8"))["report"]
+    DIST.mkdir(exist_ok=True)
+    with TemporaryDirectory(prefix=".release-", dir=DIST) as temporary:
+        temp = Path(temporary)
+        report_path = Path("配布/サンプル診断レポート.md")
+        (temp / report_path.name).write_bytes(sample_report(report))
+        (temp / "site-check.json").write_bytes((ROOT / "workflows/site-check.json").read_bytes())
+        archive_path = temp / "Site-Signal.zip"
+        with ZipFile(archive_path, "w") as output:
+            for relative in source_paths():
+                source = temp / report_path.name if relative == report_path else ROOT / relative
+                if source.is_symlink() or not source.is_file():
+                    raise ValueError(f"配布ソースを確認してください　{relative}")
+                entry = ZipInfo("Site-Signal/" + relative.as_posix())
+                entry.create_system = 3
+                mode = 0o100755 if source.stat().st_mode & 0o111 else 0o100644
+                entry.external_attr = mode << 16
+                output.writestr(entry, source.read_bytes(), compress_type=ZIP_DEFLATED)
+        with ZipFile(archive_path) as archive:
+            if archive.testzip() is not None:
+                raise ValueError("配布用ZIPを読み戻せませんでした。")
+            count = len(archive.namelist())
+        for name in ("site-check.json", report_path.name, archive_path.name):
+            (temp / name).replace(DIST / name)
+    print(f"ワークフロー1件、診断レポート{len(report['checks'])}項目、ソースZIP{count}ファイルを作成しました。")
+
+
+if __name__ == "__main__":
+    main()

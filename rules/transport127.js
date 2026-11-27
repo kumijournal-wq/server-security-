@@ -196,7 +196,9 @@ function transport127(snapshot, legacyReport, evaluatePage) {
   add(30,'認証情報付きCORSの整合性','high',credentials===undefined || origin===undefined?'unknown':credentials==='absent'?'na':conflict || credentials==='invalid'?'warn':'pass',
     credentials===undefined || origin===undefined?unknown:credentials==='absent'?'今回の応答は認証情報の共有許可を返していません。':conflict?'認証情報の共有許可に対し、明示的な単一の許可元を確認できません。':credentials==='invalid'?'認証情報の共有許可に有効な単一のtrue値を確認できません。':'認証情報の共有許可と、単一の明示オリジンが組み合わされています。',
     '共有が必要な経路だけに Access-Control-Allow-Credentials: true を設定し、Allow-Originには検証済みの利用元を1件返します。');
-  add(99,'CORSで応答するOriginの選択','high','unknown',
+  const broadOrigins=pageSamples.map(page=>page.headerFacts?.corsOrigin).filter(v=>v==='any' || v==='opaque');
+  add(99,'CORSで応答するOriginの選択','high',broadOrigins.length?'warn':'unknown',
+    broadOrigins.length?'Origin指定のない公開HTML応答'+broadOrigins.length+'件で、許可元の明示値「'+[...new Set(broadOrigins.map(v=>scope[v]))].join('・')+'」を確認しました。共有を意図した範囲か確認してください。異なるOriginへの応答動作は未観測です。':
     '通常の取得はOriginを指定しません。'+(origin && scope[origin]?'応答の許可元は「'+scope[origin]+'」でした。':'')+'異なるOriginに対する動的な照合動作は観測できません。',
     'サーバーの許可リストと完全一致したOriginだけを応答に採用し、不一致なら共有用のヘッダーを省略します。');
   add(100,'許可元で変化する応答のキャッシュ','medium',facts.varyOrigin===true || facts.noStore===true ? 'pass' : 'unknown',

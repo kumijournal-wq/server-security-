@@ -163,6 +163,18 @@ test('No.125 includes preflight permission headers disclosed on additional publi
   assert.equal(review({},{pages:[child]}).get(99).status,'unknown');
 });
 
+test('No.99 flags broad explicit origins on normal HTML responses and leaves dynamic selection unproven',()=>{
+  for (const origin of ['*','null']) {
+    assert.equal(review({'access-control-allow-origin':[origin]}).get(99).status,'warn');
+    const child={...baseline,headers:{'content-type':['text/html']},...extraHeaderSnapshot(new URL(baseline.url),{headers:{'access-control-allow-origin':[origin]}},instant)};
+    assert.equal(review({},{pages:[child]}).get(99).status,'warn');
+  }
+  for (const origin of ['https://reader.example','invalid','*, null']) {
+    assert.equal(review({'access-control-allow-origin':[origin]}).get(99).status,'unknown');
+  }
+  assert.equal(review({vary:['Origin']}).get(99).status,'unknown');
+});
+
 test('legacy TLS on a separately observed same-origin HTML connection is evidence about the minimum',()=>{
   const extra=(url,protocol,authorized=true)=>({...baseline,url,headers:{'content-type':['text/html']},tls:{authorized,protocol}});
   const previous={...baseline.tls,protocol:'TLSv1.3'};

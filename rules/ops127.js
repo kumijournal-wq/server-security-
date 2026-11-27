@@ -14,8 +14,13 @@ function ops127(snapshot) {
   const pages=[snapshot,...children];
   const policy=snapshot.securityTxt || {};
   const {robots={},sitemap={}}=snapshot.publicGuidance || {};
-  const publicDocuments=[policy,robots,sitemap];
-  const errors=publicDocuments.map(doc=>doc.errorHeaders).filter(Boolean);
+  const sources=[
+    ['security.txt',policy],['robots.txt',robots],['サイトマップ',sitemap],['Webマニフェスト',snapshot.manifest],
+    ['スタイルシート',snapshot.stylesheetResponse],
+    ...(snapshot.linkedPageErrors || []).map(doc=>['案内ページ',doc])
+  ].filter(([,doc])=>Number.isInteger(doc?.status) && doc.status>=400 && doc.status<=599);
+  const errors=sources.map(([,doc])=>doc.errorHeaders).filter(Boolean);
+  const errorSources=[...new Set(sources.filter(([,doc])=>doc.errorHeaders).map(([source])=>source))].join('・');
   const debugHeader=errors.some(h=>h.debugHeader===true);
   const policyReasons={
     missing:'標準の配置場所がHTTP '+policy.status+' を返しました。',
@@ -78,7 +83,8 @@ function ops127(snapshot) {
   const dnssec=snapshot.dnssec;
   const validatedAddress=['A','AAAA'].includes(dnssec?.rrType) && ['validated','unsigned'].includes(dnssec?.state);
   auto(67,dns,'DNSSECの信頼の連鎖','medium',!validatedAddress?'unknown':dnssec.state==='validated'?'pass':'warn',
-    !validatedAddress?'対象ホストのアドレス応答について、ローカルのDNSSEC検証器から有効な検証結果を取得できませんでした。':
+    !validatedAddress?'対象ホストのアドレス応答について、DNSSEC検証器で確かめた結果を取得できませんでした。':
+    dnssec.state==='validated' && dnssec.validator==='cloudflare-doh'?'設定されたCloudflareのDNS over HTTPS検証器が、対象ホストの'+dnssec.rrType+'応答（別名経由を含む）の署名検証に成功したことを確認しました。':
     dnssec.state==='validated'?'ローカルのDNSSEC検証器で、対象ホストの'+dnssec.rrType+'レコードの署名を信頼の起点まで検証できました。':
     'ローカルのDNSSEC検証器が、対象ホストの'+dnssec.rrType+'レコードを署名による保護のない応答と分類しました。',
     'ゾーン署名を有効にして対応するDSを上位に登録し、鍵更新時も名前解決が続くことを検証します。');
@@ -176,7 +182,7 @@ function ops127(snapshot) {
   const metadataSample=children.filter(p=>typeof p.opsHeaders?.versionShown==='boolean');
   const versionSignal=metadataSample.some(p=>p.opsHeaders.versionShown) || errors.some(h=>h.versionShown===true);
   auto(122,files,'下層・エラー応答の製品情報とデバッグ表示','medium',versionSignal || debugHeader?'warn':'unknown',
-    '追加の公開HTML '+metadataSample.length+'件と、取得時に識別したエラー応答 ' +errors.length+'件のヘッダーを集計しました。'+
+    '追加の公開HTML '+metadataSample.length+'件と、エラー応答 '+errors.length+'件'+(errorSources?'（'+errorSources+'）':'')+'のヘッダーを集計しました。'+
     (versionSignal?'版数形式の表記があります。':'')+(debugHeader?'エラー応答がデバッグ用の識別子またはリンクを告知しました。':'')+(!versionSignal && !debugHeader?'エラー本文の詳細表示までは確認できません。':''),
     'CDN、アプリ、エラー用テンプレートに共通の情報制御を適用し、リリース確認対象に下層ページも含めます。');
 
@@ -188,12 +194,12 @@ function ops127(snapshot) {
   auto(33,http,'トップページのHTTP応答','high',!Number.isInteger(status) ? 'unknown' : status>=200 && status<300 ? 'pass' : 'fail',
     !root ? '入力は下層ページで、追加の観測にもトップページの応答がありません。' : Number.isInteger(status) ? 'トップページのHTTPステータスは'+status+'です。' : '応答ステータスの観測値がありません。',
     '公開トップの配信経路とヘルスチェックを見直し、最終URLが正常なHTMLを200番台で返すことを確認します。');
-  const missingDoc=publicDocuments.find(doc=>doc.state==='missing' && [404,410].includes(doc.status));
+  const missingDoc=sources.find(([,doc])=>[404,410].includes(doc.status));
   auto(76,http,'観測した公開資料の未検出・削除応答','medium',missingDoc?'pass':'unknown',
-    missingDoc?'実際に照会した公開資料で HTTP '+missingDoc.status+' を観測しました。このURLの未検出・削除応答だけを評価しています。':'実際に取得したURLに404・410の応答がなく、未登録ページの振る舞いを確認できません。',
+    missingDoc?missingDoc[0]+'への要求で HTTP '+missingDoc[1].status+' を観測しました。この判定は当該URLの状態コードだけを評価します。':'実際に取得したURLに404・410の応答がなく、未登録ページの振る舞いを確認できません。',
     '未登録・削除済みのページには適切な404または410を設定し、案内ページの本文とHTTP状態をそろえます。');
   auto(77,http,'本番エラーの利用者向け表示','high',debugHeader?'warn':'unknown',
-    debugHeader?'公開資料のエラー応答がデバッグ用の識別子またはリンクをヘッダーで告知しました。提供の必要性を確認してください。':
+    debugHeader?'観測したエラー応答（'+errorSources+'）の中に、デバッグ用の識別子またはリンクをヘッダーで告知する応答がありました。エラー本文は未評価です。':
     errors.length?'公開資料のエラー応答を観測しましたが、ヘッダーからはエラー本文に表示する情報を確定できません。':'観測した公開資料には評価できるエラー応答がなく、利用者向けのエラー表示を確定できません。',
     '本番で詳細エラー表示を無効化し、調査用ログはリクエスト識別子で利用者向け画面と対応付けます。');
   const rootHeaders=snapshot.headers;
@@ -210,7 +216,7 @@ function ops127(snapshot) {
   auto(78,http,'観測できたエラー応答の保護ヘッダー','medium',!comparable.length?'unknown':missingHeaders.size?'warn':'pass',
     !errors.length?'今回の公開資料の取得では比較できるエラー応答ヘッダーがありません。':
     !comparable.length?'観測したエラー応答と正常HTMLで比較できる有効な保護ヘッダーがありません。':
-    '正常HTMLと公開資料のエラー応答'+comparable.length+'件で、種類に応じて保護ヘッダーを比較しました。'+
+    '正常HTMLとエラー応答'+comparable.length+'件で、種類に応じて保護ヘッダーを比較しました。エラーを観測した資料は'+errorSources+'です。'+
     (missingHeaders.size?'いずれかのエラー応答に '+[...missingHeaders].join('・')+' がありません。':'比較対象の保護ヘッダーは各応答にもあります。'),
     'アプリとCDNのエラー応答にも必要なCSP、nosniff、キャッシュ方針を適用し、状態コード別にテストします。');
   const allowExtended=pages.some(p=>p.opsHeaders?.allowExtended===true);

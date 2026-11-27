@@ -12,6 +12,14 @@ function makeReport127(snapshot,engines) {
       row.source!=='auto' || row.question || !['pass','warn','fail','unknown','na'].includes(row.status))) {
     throw new Error('127項目の診断ルールの構成を確認してください。');
   }
+  const entryReasons={
+    4:'入力したHTTPSページだけを取得したため、HTTP入口の応答は未観測です。',
+    69:'単一ページ診断ではsecurity.txtを取得していません。',
+    70:'単一ページ診断ではsecurity.txtの期限・書式を確認していません。',
+    71:'単一ページ診断ではrobots.txtを取得していません。',
+    72:'単一ページ診断ではサイトマップを取得していません。',
+    91:'単一ページ診断では連絡先の公開文書を取得していません。'
+  };
   const checks=rows.map(row=>{
     let result=row;
     if (failure) {
@@ -23,9 +31,14 @@ function makeReport127(snapshot,engines) {
         result={...row,status:'unknown',evidence:'対象HTMLの観測を完了できませんでした。'+failure.message};
       }
     }
+    if (snapshot.scope==='entry') {
+      const dnsRule=row.number>=61 && row.number<=67 || row.number>=92 && row.number<=94;
+      const reason=dnsRule?'単一ページ診断では、接続先のアドレス解決だけを行い、DNSの運用設定は照会していません。':entryReasons[row.number];
+      if (reason) result={...row,status:'unknown',evidence:reason};
+    }
     return {...result,id:row.id || 'ref-'+row.number};
   });
-  return engines.score127({edition:127,revision:3,mode:'url-only',url:snapshot.url,requestedUrl:snapshot.requestedUrl || snapshot.url,
+  return engines.score127({edition:127,revision:4,scope:snapshot.scope==='entry'?'entry':'full',mode:'url-only',url:snapshot.url,requestedUrl:snapshot.requestedUrl || snapshot.url,
     checkedAt:snapshot.checkedAt,pageFailure:failure || null,pagesObserved:failure?0:1+(snapshot.pages?.length || 0),checks});
 }
 if (typeof module!=='undefined' && module.exports) module.exports={makeReport127};

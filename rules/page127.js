@@ -191,9 +191,12 @@ function page127(snapshot, includeLinked = true) {
     typesGood<typeKnown.length?'warn':(typeKnown.length>1 && typeKnown.length===pages.length)?'pass':'unknown',
     '取得したHTML応答'+pages.length+'件のうち、Content-Typeとcharsetをともに確認できたものは'+typesGood+'件です。CSS、その他のテキスト応答、エラー画面は対象外です。',
     'HTML・CSS・JavaScript・テキスト出力の配信設定を棚卸しし、形式に適したContent-Typeと必要なcharsetを指定します。',typeKnown.length>0);
+  const noAuthLink=inertDocument && h.hasNavigationMarkup===false && h.oauthLinks===0;
   add(127,auth,'公開リンクに宣言されたOAuth・OIDCの認可方式','high',
-    h.oauthImplicit || h.oauthWeakChallenge || h.oauthInsecureEndpoint?'warn':h.oauthLinks>0 && h.oauthLinks===h.oauthCodePkce?'pass':'unknown',
-    h.oauthLinks ? '明示された認可リンク'+h.oauthLinks+'件中、トークンを直接返す方式の指定は'+h.oauthImplicit+'件、HTTPSのコード方式とS256の形式を確認できたものは'+h.oauthCodePkce+'件です。'+(h.oauthWeakChallenge?'平文チャレンジの指定があります。':'')+(h.oauthInsecureEndpoint?'HTTPの認可先が指定されています。':'')+'認可サーバーの設定は未観測です。' : 'HTML中の公開リンクから実際の認可フローやサーバー側のクライアント設定を特定できません。',
+    h.oauthImplicit || h.oauthWeakChallenge || h.oauthInsecureEndpoint?'warn':h.oauthLinks>0 && h.oauthLinks===h.oauthCodePkce?'pass':noAuthLink?'na':'unknown',
+    h.oauthLinks ? '明示された認可リンク'+h.oauthLinks+'件中、トークンを直接返す方式の指定は'+h.oauthImplicit+'件、HTTPSのコード方式とS256の形式を確認できたものは'+h.oauthCodePkce+'件です。'+(h.oauthWeakChallenge?'平文チャレンジの指定があります。':'')+(h.oauthInsecureEndpoint?'HTTPの認可先が指定されています。':'')+'認可サーバーの設定は未観測です。' :
+      noAuthLink?'取得したHTMLにリンク、フォーム、自動遷移の宣言がなく、確認したスクリプトも遷移を開始しません。この文書内で認可リンクの方式を評価する対象はありません。':
+      'HTML中の公開リンクから実際の認可フローやサーバー側のクライアント設定を特定できません。',
     '認可コード方式とPKCEを採用し、利用終了したImplicit・パスワードグラントをクライアント設定から除きます。',Number.isInteger(h.oauthLinks));
   add(95,supply,'外部資産URLのバージョン指定','medium',h.unknownAssetUrls ? 'unknown' : all(h.externalAssets,h.versionedAssets),
     ratio(h.externalAssets,h.versionedAssets)+' JavaScript・CSSのURLに明示された3区分の版番号を確認しました。固定コミットや内容ハッシュを使う構成は個別に確認します。',

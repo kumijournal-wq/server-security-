@@ -2,6 +2,8 @@ import { realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
+import { stylesheetPath } from './stylesheet25.mjs';
+
 const localRequire = createRequire(import.meta.url);
 function loadParser(name) {
   try { return localRequire(name).parse; } catch {}
@@ -189,7 +191,7 @@ function inlineFacts(text,sourceType,stats) {
   } catch {stats.complete=false;}
 }
 
-function treeFacts(tree, url, {onPublicLinks,onManifest,onScriptSources}) {
+function treeFacts(tree, url, {onPublicLinks,onManifest,onScriptSources,onStylesheet}) {
   const stack = [{node: tree, inHead:false, form:null, disabledFieldset:false, inheritedPasteBlock:false, hiddenOrInert:false}];
   const elements = [], firstId = new Map();
   let baseElement, baseTarget;
@@ -235,6 +237,7 @@ function treeFacts(tree, url, {onPublicLinks,onManifest,onScriptSources}) {
     postForms:0,postFormsWithCsrfField:0,sensitiveTargets:0,sensitiveGets:0,
     blockedPasswordPaste:0,passwordPasteHandlers:0,manifestDeclarations:0,manifestHttps:0,
     oauthLinks:0,oauthImplicit:0,oauthCodePkce:0,oauthWeakChallenge:0,oauthInsecureEndpoint:0,
+    hasNavigationMarkup:false,
     sessionParameterLinks:0,sessionUrlReferences:0,sessionUrlUnknown:0,linkedScriptCount:0,
     readonlyPasswords:0,ancestorOrFieldPasteBlocks:0,hiddenOrInertPasswords:0,disabledPasswords:0,
   };
@@ -242,7 +245,7 @@ function treeFacts(tree, url, {onPublicLinks,onManifest,onScriptSources}) {
   const declaredCsrfForms=new Set(), sensitiveForms=new Set(), links=new Set();
   const scriptSources=[];
   const scripts={count:0,length:0,complete:true,inert:true,map:false,log:false,ws:0,wss:0,wsDynamic:0,sw:0,messages:0,wildcardMessages:0};
-  let manifestPath=null;
+  let manifestPath=null, cssPath=null;
   const csrfNames=new Set(['csrfmiddlewaretoken','authenticity_token','__requestverificationtoken','_csrf','csrf_token','_csrf_token']);
   const sessionKey=/^(?:jsessionid|phpsessid|aspsessionid|sessionid|session_id)$/i;
   function owner(el) {
@@ -286,6 +289,9 @@ function treeFacts(tree, url, {onPublicLinks,onManifest,onScriptSources}) {
   for (const el of elements) {
     const {tag,a,head,node} = el;
     const rel = tokens(a.rel);
+    // Include opaque and non-HTTP targets. A form can navigate without an action
+    // and noscript can expose links when the browser parses it with scripts off.
+    if (tag==='form' || tag==='noscript' || 'href' in a || 'formaction' in a) facts.hasNavigationMarkup=true;
     if (['iframe','frame','frameset','fencedframe','object','embed','applet','portal','template'].includes(tag) ||
         tag==='link' && rel.some(r=>['import','modulepreload','serviceworker'].includes(r)) ||
         tag==='meta' && a['http-equiv']?.trim().toLowerCase()==='refresh' ||
@@ -313,6 +319,10 @@ function treeFacts(tree, url, {onPublicLinks,onManifest,onScriptSources}) {
       if(isHTTP(target)) facts.manifestLinks++;
       if(target?.protocol==='https:') facts.manifestHttps++;
       if(facts.manifestDeclarations===1) manifestPath=candidatePath(a.href,base,url,publicManifest);
+    }
+    if (!cssPath && tag==='link' && rel.includes('stylesheet') && !rel.includes('alternate') && !('disabled' in a) &&
+        (!a.type || a.type.toLowerCase()==='text/css') && a.crossorigin?.toLowerCase()!=='use-credentials') {
+      cssPath=candidatePath(a.href,base,url,stylesheetPath);
     }
     if (tag==='a' && 'href' in a && !('download' in a) && !rel.some(token=>['nofollow','external','sponsored','ugc'].includes(token)) && links.size<6) {
       const path=candidatePath(a.href,base,url,publicPage);
@@ -453,6 +463,7 @@ function treeFacts(tree, url, {onPublicLinks,onManifest,onScriptSources}) {
     wsUnresolved:scripts.wsDynamic,serviceWorkerCalls:scripts.sw,
     windowMessageCalls:scripts.messages,windowWildcardMessages:scripts.wildcardMessages,
   });
+  if(onStylesheet && cssPath) onStylesheet(cssPath);
   if(onPublicLinks) onPublicLinks([...links]);
   if(onScriptSources) onScriptSources(scriptSources);
   if(onManifest && manifestPath) onManifest(manifestPath);
@@ -460,7 +471,7 @@ function treeFacts(tree, url, {onPublicLinks,onManifest,onScriptSources}) {
 }
 
 /** Retains counts and booleans only. Never executes markup or loads referenced resources. */
-export function summarizeHtml(bytes, {url, contentType = '', truncated = false, contentLength = null, contentEncoding = 'identity',onPublicLinks,onManifest,onScriptSources} = {}) {
+export function summarizeHtml(bytes, {url, contentType = '', truncated = false, contentLength = null, contentEncoding = 'identity',onPublicLinks,onManifest,onScriptSources,onStylesheet} = {}) {
   const body = Buffer.isBuffer(bytes) ? bytes : bytes instanceof Uint8Array ? Buffer.from(bytes) : null;
   const plain = !contentEncoding || String(contentEncoding).trim().toLowerCase() === 'identity';
   const reliableLength = contentLength !== null && contentLength !== '' && Number.isSafeInteger(Number(contentLength)) && Number(contentLength) >= 0;
@@ -486,7 +497,7 @@ export function summarizeHtml(bytes, {url, contentType = '', truncated = false, 
     for (let i = markup.indexOf('<'); i >= 0; i = markup.indexOf('<', i + 1)) {
       if (++delimiters > 10000) return {...out,reason:'limit'};
     }
-    const facts = treeFacts(parse(markup),new URL(url),{onPublicLinks,onManifest,onScriptSources});
+    const facts = treeFacts(parse(markup),new URL(url),{onPublicLinks,onManifest,onScriptSources,onStylesheet});
     if (!facts) return {...out,reason:'limit'};
     if (facts.linkedScriptCount>0 && new TextDecoder(encoding).encoding!=='utf-8') facts.closedDocumentScripts=false;
     return {...out,...facts,parsed:true,reason:'ok',bomUtf8:bom === 'utf-8'};

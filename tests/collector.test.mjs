@@ -410,6 +410,21 @@ test('a failed page skips public documents and preserves only independently obse
   assert.equal(report.checks[71].status,'unknown');
 });
 
+test('error headers from existing navigation are counted without exporting a destination, body or debug token',async()=>{
+  const root=await fake(raw,{request:async(target,ip,signal)=>{
+    if (target.pathname==='/about') return {...raw,statusCode:410,headers:{'content-type':['text/html'],'x-debug-token':['private-error-id']}};
+    const result=await serveHtml(target,ip,signal,'<a href="/about">About</a>');
+    result.headers['content-security-policy']=["default-src 'self'"];
+    return result;
+  }});
+  assert.equal(root.pages.length,0);
+  assert.equal(root.linkedPageErrors.length,1);
+  assert.deepEqual(root.coveragePages,{requested:1,observed:0});
+  assert.doesNotMatch(JSON.stringify(root.linkedPageErrors),/private-error-id|about|https?:/);
+  const statuses=evaluate127(root).checks;
+  for (const [n,expected] of [[76,'pass'],[77,'warn'],[78,'warn'],[122,'warn']]) assert.equal(statuses[n-1].status,expected,'No.'+n);
+});
+
 test('a declared public script is resolved, pinned and summarized before n8n evaluates the page', async () => {
   const cdn='static.unit-site.jp';
   const documents=[];

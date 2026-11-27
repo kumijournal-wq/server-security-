@@ -1,0 +1,39 @@
+# Cloudflareで診断画面を公開する
+
+Cloudflare Tunnelを、n8nが動作するマシンの公開用ゲートウェイ `http://127.0.0.1:17844` に接続します。診断、採点、項目ごとの対策生成はこのマシンのn8nで実行します。マシン、診断サービス、ゲートウェイ、トンネルのすべてが稼働している間、外部から利用できます。
+
+## 固定ドメインでの公開
+
+1. [開発用README](../README.md)の手順で診断サービスを起動し、ローカルでサンプル結果が表示されることを確認します。
+2. Cloudflareで管理するドメインを用意し、ダッシュボードの Networking → Tunnels でトンネルを作成します。画面に従い、このマシンに `cloudflared` をセットアップします。[Cloudflareのトンネル作成手順](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/get-started/create-remote-tunnel/)
+3. Published application のホスト名を設定し、Service URL を `http://127.0.0.1:17844` にします。HTTP Host Header は初期設定の空欄を使用し、ブラウザーがアクセスした公開ホスト名を渡します。[Cloudflareのオリジン設定](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/origin-parameters/)
+4. リポジトリ直下から、下記の例のURLを実際の公開URLに置き換えて実行します。
+
+```sh
+SITE_CHECK_PUBLIC_ORIGIN=https://check.example.org node scripts/cloudflare-gateway.mjs
+```
+
+5. トンネルを起動します。トークンファイルを使う場合は、リポジトリ外のオーナーだけが読み取れる場所に保存し、`cloudflared tunnel run --token-file /path/to/tunnel-token` を実行します。[Cloudflareの起動パラメーター](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/run-parameters/)
+6. 公開URLの `/health` で `ready` が `true` になること、公開画面にURLを入力すると127項目の根拠と対策が返ることを確認します。
+
+## 一時URLでの公開
+
+ドメインやCloudflareアカウントを使わず開発版を公開する場合は、診断サービスを起動後に以下を実行します。[CloudflareのQuick Tunnel](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+
+```sh
+cloudflared tunnel --url http://127.0.0.1:17844
+```
+
+表示された `https://….trycloudflare.com` の実際のURLを `SITE_CHECK_PUBLIC_ORIGIN` に設定して、別のターミナルで公開用ゲートウェイを起動します。トンネルを終了するとこのURLも終了します。再度トンネルを作成するときは、新しいホスト名でゲートウェイを起動し直します。
+
+## 診断の範囲
+
+一般のURLでは、入力したページのHTMLと応答ヘッダーを確認します。そのHTMLが同じオリジンのCSSファイルを直接参照している場合は、最大1件のHTTPステータスと応答ヘッダーも使って、全127項目を判定します。公開画面自身のホストと、運営者が管理権限を確認したホストでは、最大5ページ、関連する公開資料・DNSも確認します。対象ホストを追加する場合は、ゲートウェイの起動時に `SITE_CHECK_PUBLIC_TARGETS` を指定します。
+
+```sh
+SITE_CHECK_PUBLIC_ORIGIN=https://check.example.org \
+SITE_CHECK_PUBLIC_TARGETS=www.example.org,help.example.org \
+node scripts/cloudflare-gateway.mjs
+```
+
+指定したホスト名と完全一致する場合に適用します。サブドメインは個別に記載します。公開ゲートウェイは1分あたり同じ接続元から8回、全体で24回までの診断・サンプル要求を受け付け、同時実行は3件までです。上限に達した場合はHTTP 429と再試行までの秒数を返します。
