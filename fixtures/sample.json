@@ -1,0 +1,404 @@
+{
+  "url": "https://sample.example/",
+  "statusCode": 200,
+  "headers": {
+    "content-type": "text/html",
+    "strict-transport-security": [
+      "max-age=86400"
+    ],
+    "content-security-policy": [
+      "default-src 'self'; script-src 'self' 'unsafe-inline' https://example.org; style-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; report-to [specified]"
+    ],
+    "x-content-type-options": [
+      "nosniff"
+    ],
+    "x-frame-options": [
+      "SAMEORIGIN"
+    ],
+    "referrer-policy": [
+      "strict-origin-when-cross-origin"
+    ],
+    "set-cookie": [
+      "__Host-cookie=; Path=/; Secure; HttpOnly; SameSite=Lax",
+      "cookie=; SameSite=Lax"
+    ]
+  },
+  "tls": {
+    "authorized": true,
+    "validTo": "2027-02-25T04:00:00.000Z",
+    "protocol": "TLSv1.3",
+    "cipher": "TLS_AES_128_GCM_SHA256",
+    "ocspStapled": false,
+    "ocspAdvertised": false
+  },
+  "checkedAt": "2026-11-27T04:00:00.000Z",
+  "html": {
+    "parsed": true,
+    "reason": "ok",
+    "htmlType": true,
+    "httpCharset": true,
+    "httpUtf8": true,
+    "byteCount": 781,
+    "generatorMeta": false,
+    "metaCsp": false,
+    "metaUtf8": true,
+    "hasTitle": true,
+    "validLang": true,
+    "resources": 3,
+    "insecureResources": 0,
+    "ambiguousResources": 0,
+    "legacy": 0,
+    "scriptExternal": 1,
+    "scriptWithIntegrity": 0,
+    "scriptOrigins": 1,
+    "styleExternal": 0,
+    "styleWithIntegrity": 0,
+    "blankLinks": 1,
+    "explicitNoOpener": 1,
+    "explicitOpener": 0,
+    "inlineEvents": 0,
+    "externalFrames": 0,
+    "sandboxedFrames": 0,
+    "manifestLinks": 1,
+    "canonical": 1,
+    "httpsCanonical": 1,
+    "forms": 1,
+    "submitTargets": 1,
+    "nonHttpsTargets": 0,
+    "passwordSignals": 1,
+    "passwordInputs": 1,
+    "passwordHints": 1,
+    "shortPasswords": 0,
+    "passwordTargets": 1,
+    "nonPostPasswords": 0,
+    "untrustedPasswordTargets": 0,
+    "externalAssets": 1,
+    "versionedAssets": 1,
+    "unknownAssetUrls": 0,
+    "postForms": 1,
+    "postFormsWithCsrfField": 1,
+    "sensitiveTargets": 1,
+    "sensitiveGets": 0,
+    "blockedPasswordPaste": 0,
+    "passwordPasteHandlers": 0,
+    "manifestDeclarations": 1,
+    "manifestHttps": 1,
+    "oauthLinks": 0,
+    "oauthImplicit": 0,
+    "oauthCodePkce": 0,
+    "oauthWeakChallenge": 0,
+    "oauthInsecureEndpoint": 0,
+    "sessionParameterLinks": 0,
+    "sessionUrlReferences": 3,
+    "sessionUrlUnknown": 0,
+    "linkedScriptCount": 1,
+    "readonlyPasswords": 0,
+    "ancestorOrFieldPasteBlocks": 0,
+    "hiddenOrInertPasswords": 0,
+    "disabledPasswords": 0,
+    "closedDocumentScripts": true,
+    "inlineScriptCount": 0,
+    "inlineScriptCoverage": true,
+    "sourceMapComment": false,
+    "inlineConsoleLog": false,
+    "wsInsecure": 0,
+    "wsSecure": 0,
+    "wsUnresolved": 0,
+    "serviceWorkerCalls": 0,
+    "windowMessageCalls": 0,
+    "windowWildcardMessages": 0,
+    "bomUtf8": false
+  },
+  "opsHeaders": {
+    "mapHeader": false,
+    "allowReadOnly": true,
+    "allowDeclared": true,
+    "allowExtended": false,
+    "versionShown": false
+  },
+  "headerFacts": {
+    "permissions": "restricted",
+    "coop": "same-origin",
+    "coep": "absent",
+    "corp": "same-origin",
+    "legacyCrossDomain": "none",
+    "corsOrigin": "absent",
+    "preflight": {
+      "declared": false,
+      "wide": false
+    },
+    "credentials": "absent",
+    "varyOrigin": false,
+    "noStore": true,
+    "policy": {
+      "trustedTypes": false,
+      "reportGroup": true,
+      "reportUri": false,
+      "fallbackOnly": false
+    },
+    "cookies": {
+      "count": 2,
+      "overYear": 0,
+      "invalidExpiry": 0,
+      "domain": 0,
+      "rootPath": 1,
+      "rootPathReview": 0,
+      "prefixed": 1,
+      "prefixInvalid": 0,
+      "partitioned": 0,
+      "partitionedInsecure": 0,
+      "sameSiteNone": 0,
+      "noneInsecure": 0,
+      "oversized": 0
+    }
+  },
+  "scriptAssets": {
+    "declared": 1,
+    "inspected": 1,
+    "complete": true,
+    "allInert": true,
+    "mapSignal": false
+  },
+  "requestedUrl": "https://sample.example/",
+  "dns": {
+    "spf": {
+      "state": "ok",
+      "count": 1,
+      "syntax": "simple",
+      "ending": "hardfail",
+      "dnsTerms": 0
+    },
+    "dmarc": {
+      "state": "ok",
+      "count": 1,
+      "policy": "none",
+      "testing": false,
+      "partialLegacy": false,
+      "report": true
+    },
+    "caa": {
+      "state": "ok",
+      "count": 1,
+      "issue": true,
+      "wildcardOnly": false
+    },
+    "mx": {
+      "state": "ok",
+      "nullMx": false
+    },
+    "sts": {
+      "state": "ok",
+      "count": 1,
+      "versionId": true
+    },
+    "rpt": {
+      "state": "ok",
+      "count": 1,
+      "report": true
+    }
+  },
+  "httpEntry": {
+    "state": "observed",
+    "status": 301,
+    "redirect": "same-https"
+  },
+  "securityTxt": {
+    "state": "read",
+    "status": 200,
+    "validContacts": 1,
+    "unsupportedContacts": 0,
+    "contacts": 1,
+    "expiry": "current",
+    "syntax": true,
+    "canonicalListed": true,
+    "canonicalMatches": true
+  },
+  "manifest": {
+    "state": "valid",
+    "status": 200
+  },
+  "pages": [
+    {
+      "url": "https://sample.example/about",
+      "statusCode": 200,
+      "headers": {
+        "content-type": "text/html",
+        "strict-transport-security": [
+          "max-age=86400"
+        ],
+        "content-security-policy": [
+          "default-src 'self'; script-src 'self' 'unsafe-inline' https://example.org; style-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; report-to [specified]"
+        ],
+        "x-frame-options": [
+          "SAMEORIGIN"
+        ],
+        "referrer-policy": [
+          "strict-origin-when-cross-origin"
+        ]
+      },
+      "tls": {
+        "authorized": true,
+        "validTo": "2027-02-25T04:00:00.000Z",
+        "protocol": "TLSv1.3",
+        "cipher": "TLS_AES_128_GCM_SHA256",
+        "ocspStapled": false,
+        "ocspAdvertised": false
+      },
+      "checkedAt": "2026-11-27T04:00:00.000Z",
+      "html": {
+        "parsed": true,
+        "reason": "ok",
+        "htmlType": true,
+        "httpCharset": true,
+        "httpUtf8": true,
+        "byteCount": 383,
+        "generatorMeta": false,
+        "metaCsp": false,
+        "metaUtf8": true,
+        "hasTitle": true,
+        "validLang": true,
+        "resources": 1,
+        "insecureResources": 0,
+        "ambiguousResources": 0,
+        "legacy": 0,
+        "scriptExternal": 0,
+        "scriptWithIntegrity": 0,
+        "scriptOrigins": 0,
+        "styleExternal": 0,
+        "styleWithIntegrity": 0,
+        "blankLinks": 0,
+        "explicitNoOpener": 0,
+        "explicitOpener": 0,
+        "inlineEvents": 0,
+        "externalFrames": 0,
+        "sandboxedFrames": 0,
+        "manifestLinks": 0,
+        "canonical": 1,
+        "httpsCanonical": 1,
+        "forms": 0,
+        "submitTargets": 0,
+        "nonHttpsTargets": 0,
+        "passwordSignals": 0,
+        "passwordInputs": 0,
+        "passwordHints": 0,
+        "shortPasswords": 0,
+        "passwordTargets": 0,
+        "nonPostPasswords": 0,
+        "untrustedPasswordTargets": 0,
+        "externalAssets": 0,
+        "versionedAssets": 0,
+        "unknownAssetUrls": 0,
+        "postForms": 0,
+        "postFormsWithCsrfField": 0,
+        "sensitiveTargets": 0,
+        "sensitiveGets": 0,
+        "blockedPasswordPaste": 0,
+        "passwordPasteHandlers": 0,
+        "manifestDeclarations": 0,
+        "manifestHttps": 0,
+        "oauthLinks": 0,
+        "oauthImplicit": 0,
+        "oauthCodePkce": 0,
+        "oauthWeakChallenge": 0,
+        "oauthInsecureEndpoint": 0,
+        "sessionParameterLinks": 0,
+        "sessionUrlReferences": 1,
+        "sessionUrlUnknown": 0,
+        "linkedScriptCount": 0,
+        "readonlyPasswords": 0,
+        "ancestorOrFieldPasteBlocks": 0,
+        "hiddenOrInertPasswords": 0,
+        "disabledPasswords": 0,
+        "closedDocumentScripts": true,
+        "inlineScriptCount": 1,
+        "inlineScriptCoverage": true,
+        "sourceMapComment": false,
+        "inlineConsoleLog": true,
+        "wsInsecure": 0,
+        "wsSecure": 0,
+        "wsUnresolved": 0,
+        "serviceWorkerCalls": 0,
+        "windowMessageCalls": 0,
+        "windowWildcardMessages": 0,
+        "bomUtf8": false
+      },
+      "opsHeaders": {
+        "mapHeader": false,
+        "allowReadOnly": true,
+        "allowDeclared": true,
+        "allowExtended": false,
+        "versionShown": false
+      },
+      "headerFacts": {
+        "permissions": "restricted",
+        "coop": "same-origin",
+        "coep": "absent",
+        "corp": "same-origin",
+        "legacyCrossDomain": "none",
+        "corsOrigin": "absent",
+        "preflight": {
+          "declared": false,
+          "wide": false
+        },
+        "credentials": "absent",
+        "varyOrigin": false,
+        "noStore": false,
+        "policy": {
+          "trustedTypes": false,
+          "reportGroup": true,
+          "reportUri": false,
+          "fallbackOnly": false
+        },
+        "cookies": {
+          "count": 0,
+          "overYear": 0,
+          "invalidExpiry": 0,
+          "domain": 0,
+          "rootPath": 0,
+          "rootPathReview": 0,
+          "prefixed": 0,
+          "prefixInvalid": 0,
+          "partitioned": 0,
+          "partitionedInsecure": 0,
+          "sameSiteNone": 0,
+          "noneInsecure": 0,
+          "oversized": 0
+        }
+      },
+      "scriptAssets": {
+        "declared": 0,
+        "inspected": 0,
+        "complete": true,
+        "allInert": true,
+        "mapSignal": false
+      }
+    }
+  ],
+  "redirectHops": 0,
+  "coveragePages": {
+    "requested": 1,
+    "observed": 1
+  },
+  "dnssec": {
+    "state": "unavailable",
+    "rrType": "A"
+  },
+  "publicGuidance": {
+    "robots": {
+      "state": "read",
+      "status": 200,
+      "groups": 1,
+      "rules": 1,
+      "detailed": 0,
+      "malformed": false,
+      "canonicalMap": true
+    },
+    "sitemap": {
+      "state": "read",
+      "status": 200,
+      "entries": 2,
+      "publicMatches": 2,
+      "invalid": 0
+    }
+  }
+}

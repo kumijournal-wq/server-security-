@@ -1,0 +1,68 @@
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+
+const assets = new Map([
+  ['/', ['index.html','text/html; charset=utf-8']],
+  ['/index.html',['index.html','text/html; charset=utf-8']],
+  ['/app.js',['app.js','text/javascript; charset=utf-8']],
+  ['/style.css',['style.css','text/css; charset=utf-8']],
+  ['/sample.json',['sample.json','application/json; charset=utf-8']],
+  ['/sample-data.js',['sample-data.js','text/javascript; charset=utf-8']]
+]);
+const root = new URL('../public/', import.meta.url);
+export const WEB_PORT = 17840;
+export const WORKFLOW_ID = 'SiteSignalReview30';
+export const WEBHOOK_PATH = 'site-check-review-30';
+export const WEBHOOK = 'http://127.0.0.1:17841/webhook/'+WEBHOOK_PATH;
+
+function send(res, status, data, type='application/json; charset=utf-8') {
+  res.writeHead(status, {'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"});
+  res.end(typeof data === 'string' || Buffer.isBuffer(data) ? data : JSON.stringify(data));
+}
+function fail(res, status, code, message) { send(res,status,{ok:false,error:{code,message}}); }
+async function readJson(req) {
+  if (Number(req.headers['content-length']) > 4096) throw Error('size');
+  const parts = [];
+  let length=0;
+  for await (const part of req) {
+    length+=part.length;
+    if (length>4096) throw Error('size');
+    parts.push(part);
+  }
+  return JSON.parse(Buffer.concat(parts).toString('utf8'));
+}
+
+export function createGateway({port=WEB_PORT, callWebhook=fetch, isReady=()=>true}={}) {
+  const hosts = new Set(['localhost:'+port,'127.0.0.1:'+port]);
+  let pending=0;
+  return createServer({requestTimeout:15000,headersTimeout:10000}, async (req,res) => {
+    if (!hosts.has(req.headers.host)) return fail(res,403,'HOST','ローカルの診断画面から開いてください。');
+    const ready=isReady();
+    if (req.method==='GET' && req.url==='/health') return send(res,ready?200:503,{app:'n8n-site-check',edition:127,mode:'url-only',workflowId:WORKFLOW_ID,ready});
+    if (!ready) return fail(res,503,'STARTING','n8nを準備しています。起動ファイルに診断画面のURLが表示されてから開いてください。');
+    if (req.method==='GET' && assets.has(req.url)) {
+      const [name,type]=assets.get(req.url);
+      try { return send(res,200,await readFile(new URL(name,root)),type); }
+      catch { return fail(res,404,'NOT_FOUND','ファイルが見つかりません。'); }
+    }
+    if (req.method!=='POST' || !['/api/check','/api/sample'].includes(req.url)) return fail(res,404,'NOT_FOUND','ページが見つかりません。');
+    if (req.headers.origin && req.headers.origin!=='http://'+req.headers.host) return fail(res,403,'ORIGIN','同じ診断画面から実行してください。');
+    if (req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json') return fail(res,415,'CONTENT_TYPE','JSON形式で送信してください。');
+    let input;
+    try { input=await readJson(req); }
+    catch (error) { return fail(res,error.message==='size'?413:400,'INVALID_INPUT','入力の形式または長さを確認してください。'); }
+    const isSample=req.url==='/api/sample';
+    if (!isSample && (typeof input?.url!=='string' || !input.url.trim() || input.url.length>2048)) return fail(res,400,'URL_REQUIRED','診断する公開ページのURLを入力してください。');
+    const payload=isSample ? {mode:'sample'} : {url:input.url.trim()};
+    if (pending>=6) return fail(res,429,'BUSY','実行中の診断が終了してからもう一度お試しください。');
+    pending++;
+    try {
+      const result=await callWebhook(WEBHOOK, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(35000)});
+      const data=await result.json();
+      if (result.ok && data.ok===true && Array.isArray(data.report?.checks)) return send(res,200,data);
+      if (data.ok===false && typeof data.error?.message==='string') return send(res,result.status>=400?result.status:422,data);
+      throw Error('unexpected webhook response');
+    } catch { return fail(res,503,'WORKFLOW_UNAVAILABLE','n8nの診断ワークフローが応答しません。起動状態を確認して再度お試しください。'); }
+    finally { pending--; }
+  });
+}
