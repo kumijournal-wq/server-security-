@@ -25,6 +25,29 @@ function originType(headers) {
   return 'invalid';
 }
 
+function hasWildcard(values) {
+  const tokens=values.flatMap(value=>value.split(',').map(token=>token.trim())).filter(Boolean);
+  return tokens.includes('*') && tokens.every(token=>/^[!#$%&'*+.^_`|~a-zA-Z0-9-]+$/.test(token));
+}
+
+function corsPolicy(headers) {
+  const credentials=fields(headers,'access-control-allow-credentials');
+  const methods=fields(headers,'access-control-allow-methods');
+  const names=fields(headers,'access-control-allow-headers');
+  return {
+    corsOrigin:originType(headers),
+    preflight:{declared:methods.length+names.length>0,wide:hasWildcard(methods) || hasWildcard(names)},
+    credentials:!credentials.length ? 'absent' : credentials.length===1 && credentials[0]==='true' ? 'enabled' : 'invalid'
+  };
+}
+
+// Keep a resource's old wire shape when the response carried no CORS declarations.
+export function declaredCorsHeaders(headers={}) {
+  const summary=corsPolicy(headers);
+  return summary.corsOrigin!=='absent' || summary.preflight.declared || summary.credentials!=='absent'
+    ? {corsHeaders:summary} : {};
+}
+
 function cookies(headers, now) {
   const result = { count:0, overYear:0, invalidExpiry:0, domain:0, rootPath:0, rootPathReview:0, prefixed:0,
     prefixInvalid:0, partitioned:0, partitionedInsecure:0, sameSiteNone:0, noneInsecure:0, oversized:0 };
@@ -129,8 +152,6 @@ function permissions(headers) {
 
 export function extraHeaderSnapshot(page, raw, now) {
   const h = raw.headers;
-  const credentials = fields(h,'access-control-allow-credentials');
-  const allowances = [...fields(h,'access-control-allow-methods'),...fields(h,'access-control-allow-headers')];
   const vary = fields(h,'vary').flatMap(v=>v.toLowerCase().split(',').map(s=>s.trim()));
   return {headerFacts:{
     permissions:permissions(h),
@@ -138,9 +159,7 @@ export function extraHeaderSnapshot(page, raw, now) {
     coep:enumHeader(h,'cross-origin-embedder-policy',['require-corp','credentialless','unsafe-none']),
     corp:enumHeader(h,'cross-origin-resource-policy',['same-origin','same-site','cross-origin']),
     legacyCrossDomain:enumHeader(h,'x-permitted-cross-domain-policies',['none','master-only','by-content-type','all','by-ftp-filename']),
-    corsOrigin:originType(h),
-    preflight:{declared:allowances.length>0,wide:allowances.some(v=>v.split(',').some(t=>t.trim()==='*'))},
-    credentials:!credentials.length ? 'absent' : credentials.length===1 && credentials[0]==='true' ? 'enabled' : 'invalid',
+    ...corsPolicy(h),
     varyOrigin:vary.includes('origin') || vary.includes('*'),
     noStore:fields(h,'cache-control').some(value=>value.toLowerCase().split(',').some(v=>v.trim()==='no-store')),
     policy:policyDetails(h,page),

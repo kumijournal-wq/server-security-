@@ -1,6 +1,7 @@
 import http from 'node:http';
 import https from 'node:https';
 import { isIP } from 'node:net';
+import { declaredCorsHeaders } from './headers127.mjs';
 import { publicErrorHeaders, summarizeSecurityTxt } from './policy-auto.mjs';
 
 function connection(page, address, signal) {
@@ -59,8 +60,8 @@ export async function readSecurityPolicy(page,address,signal,now) {
   return summarizeSecurityTxt(raw,now);
 }
 
-export async function readManifest(page,address,signal) {
-  const raw=await readPublicFile(page,address,signal);
+export async function readManifest(page,address,signal,read=readPublicFile) {
+  const raw=await read(page,address,signal);
   if (raw.status>=400 && raw.status<=599) {
     return {state:[404,410].includes(raw.status)?'missing':'unavailable',status:raw.status,errorHeaders:publicErrorHeaders(raw.headers)};
   }
@@ -69,6 +70,6 @@ export async function readManifest(page,address,signal) {
   try {
     const parsed=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw.bytes));
     const valid=parsed!==null && typeof parsed==='object' && !Array.isArray(parsed);
-    return {state:valid?'valid':'invalid',status:raw.status};
+    return {state:valid?'valid':'invalid',status:raw.status,...(valid?declaredCorsHeaders(raw.headers):{})};
   } catch { return {state:'invalid',status:raw.status}; }
 }

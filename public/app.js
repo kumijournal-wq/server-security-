@@ -140,7 +140,7 @@
     const date = formatDate(report.checkedAt);
     if (date) meta.append(dom("p", "report-date", "診断日時　" + date));
     if (report.scope === "entry") {
-      meta.append(dom("p", "scope-result score-hint", "入口診断　指定した1ページと、そこから直接参照する同一オリジンのCSS最大1件が対象です。CSSはHTTPステータスとヘッダーを確認します。"));
+      meta.append(dom("p", "scope-result score-hint", "入口診断　入力ページと、そこから直接参照する同一オリジンのCSS・Webマニフェスト各1件までが対象です。DNSSECの確認結果はNo.67に表示します。"));
     } else if (report.scope === "full") {
       meta.append(dom("p", "scope-result score-hint", "詳細診断　指定ページ、リンクされた案内ページ、関連資料、公開DNSを対象にしています。"));
     }
@@ -177,7 +177,8 @@
 
   const remainingSampleUnknown = new Set([25,26,43,49,52,67,68,73,74,75,76,77,78,79,99,101,102,103,105,110,111,112,113,114,115,116,122,125,126,127]);
   const prior25 = new Set([25,67,68,73,74,75,76,77,78,79,99,101,102,103,110,111,112,113,114,115,116,122,125,126,127]);
-  const comparisonItems = new Map([["review25",prior25],["review30",remainingSampleUnknown],["review",previousSampleUnknown]]);
+  const prior21 = new Set([25,67,68,73,74,75,79,99,101,102,103,110,111,112,113,114,115,116,125,126,127]);
+  const comparisonItems = new Map([["review21",prior21],["review25",prior25],["review30",remainingSampleUnknown],["review",previousSampleUnknown]]);
 
   function buildChecks(checks, state, sampleRevision) {
     const section = dom("section", "report-section");
@@ -196,7 +197,8 @@
     const categories = [...new Set(checks.map(check => check.category))];
     const category = makeSelect("分類",[["all","すべての分類"],...categories.map(c=>[c,c])],state.category);
     const ranges=[["all","全127項目"]];
-    if (sampleRevision>=4) ranges.push(["review25","前回判定不能だった25項目"]);
+    if (sampleRevision>=5) ranges.push(["review21","前回判定不能だった21項目"]);
+    if (sampleRevision>=4) ranges.push(["review25",sampleRevision>=5 ? "v3で判定不能だった25項目" : "前回判定不能だった25項目"]);
     if (sampleRevision>=3) ranges.push(["review30",sampleRevision>=4 ? "v2で判定不能だった30項目" : "前回判定不能だった30項目"]);
     ranges.push(["review","初版で判定不能だった35項目"]);
     const comparison = sampleRevision>=2 ? makeSelect("表示する項目",ranges,"all") : null;

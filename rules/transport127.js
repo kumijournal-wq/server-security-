@@ -196,22 +196,34 @@ function transport127(snapshot, legacyReport, evaluatePage) {
   add(30,'認証情報付きCORSの整合性','high',credentials===undefined || origin===undefined?'unknown':credentials==='absent'?'na':conflict || credentials==='invalid'?'warn':'pass',
     credentials===undefined || origin===undefined?unknown:credentials==='absent'?'今回の応答は認証情報の共有許可を返していません。':conflict?'認証情報の共有許可に対し、明示的な単一の許可元を確認できません。':credentials==='invalid'?'認証情報の共有許可に有効な単一のtrue値を確認できません。':'認証情報の共有許可と、単一の明示オリジンが組み合わされています。',
     '共有が必要な経路だけに Access-Control-Allow-Credentials: true を設定し、Allow-Originには検証済みの利用元を1件返します。');
-  const broadOrigins=pageSamples.map(page=>page.headerFacts?.corsOrigin).filter(v=>v==='any' || v==='opaque');
+  const corsResponses=pageSamples.map(page=>({source:'公開HTML',facts:page.headerFacts}));
+  const css=snapshot.stylesheetResponse;
+  if (css?.state==='observed' && css.status>=200 && css.status<300 && css.corsHeaders)
+    corsResponses.push({source:'CSS参照先',facts:css.corsHeaders});
+  const manifest=snapshot.manifest;
+  if (manifest?.state==='valid' && manifest.status===200 && manifest.corsHeaders)
+    corsResponses.push({source:'PWAマニフェスト',facts:manifest.corsHeaders});
+  function sourceCounts(responses) {
+    const counts=new Map();
+    for (const {source} of responses) counts.set(source,(counts.get(source) || 0)+1);
+    return [...counts].map(([source,n])=>source+n+'件').join('・');
+  }
+  const broadOrigins=corsResponses.filter(({source,facts})=>
+    facts?.corsOrigin==='opaque' || (source==='公開HTML' && facts?.corsOrigin==='any'));
   add(99,'CORSで応答するOriginの選択','high',broadOrigins.length?'warn':'unknown',
-    broadOrigins.length?'Origin指定のない公開HTML応答'+broadOrigins.length+'件で、許可元の明示値「'+[...new Set(broadOrigins.map(v=>scope[v]))].join('・')+'」を確認しました。共有を意図した範囲か確認してください。異なるOriginへの応答動作は未観測です。':
+    broadOrigins.length?'Originを指定しないGETで、'+sourceCounts(broadOrigins)+'の許可元に「'+[...new Set(broadOrigins.map(r=>scope[r.facts.corsOrigin]))].join('・')+'」の宣言がありました。該当する応答の共有先を確認してください。異なるOriginへの応答動作は未観測です。':
     '通常の取得はOriginを指定しません。'+(origin && scope[origin]?'応答の許可元は「'+scope[origin]+'」でした。':'')+'異なるOriginに対する動的な照合動作は観測できません。',
-    'サーバーの許可リストと完全一致したOriginだけを応答に採用し、不一致なら共有用のヘッダーを省略します。');
+    '共有先を限定するページや資産では null や * の指定を見直し、登録した利用元と完全一致した場合だけCORSの許可元を返します。');
   add(100,'許可元で変化する応答のキャッシュ','medium',facts.varyOrigin===true || facts.noStore===true ? 'pass' : 'unknown',
     facts.varyOrigin===true ? 'Vary: Origin または Vary: * をこの応答で確認しました。' : facts.noStore===true ? 'Cache-Control: no-store により、この応答の保存が禁止されています。' :
     '通常の取得でOriginによるキャッシュの区別を確認できません。許可元が固定か動的かは、この応答から特定できません。',
     '許可元で内容が変わる応答ではVaryにOriginを含め、CDN側のキャッシュキーもOriginを考慮するようにします。');
-  const crossOriginPolicies=pageSamples.map(page=>page.headerFacts?.preflight);
-  const widePreflight=crossOriginPolicies.filter(policy=>policy?.wide).length;
-  add(125,'プリフライトで許可する操作の範囲','high',widePreflight?'warn':'unknown',widePreflight?
-    '観測した公開HTMLのGET応答のうち'+widePreflight+'件が、共有可能なメソッドまたはヘッダーにワイルドカードを明示しています。実際のプリフライト応答は観測していません。':
-    crossOriginPolicies.some(policy=>policy?.declared)?'通常のGET応答に共有メソッド・ヘッダーの指定があります。プリフライトへの適用と業務上必要な許可範囲は確定できません。':
-    '観測した公開HTMLの通常のGET応答には、APIのプリフライトで許可する操作を示す情報がありません。',
-    'APIごとに利用元、必要なHTTPメソッド、要求ヘッダーを列挙し、CORSミドルウェアの許可範囲を合わせます。');
+  const widePreflight=corsResponses.filter(response=>response.facts?.preflight?.wide===true);
+  add(125,'プリフライトで許可する操作の範囲','high',widePreflight.length?'warn':'unknown',widePreflight.length?
+    sourceCounts(widePreflight)+'の通常のGET応答で、Access-Control-Allow-Methods または Access-Control-Allow-Headers に * の宣言がありました。実際のプリフライト応答やAPIの操作可否は未観測です。':
+    corsResponses.some(response=>response.facts?.preflight?.declared)?'通常のGET応答に共有メソッド・ヘッダーの指定があります。プリフライトへの適用と業務上必要な許可範囲は確定できません。':
+    '取得した通常のGET応答からは、APIのプリフライトで許可する操作を特定できません。',
+    '該当する配信経路で共有に必要なメソッドと要求ヘッダーを確かめ、APIと静的ファイルが意図した範囲のCORS設定を使うようにします。');
 
   category='Cookie・セッション';
   const passwordPage=page=>page.html?.parsed===true && page.html.passwordSignals>0;

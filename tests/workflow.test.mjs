@@ -77,7 +77,7 @@ test('the exported Code node contains the current rules and both UI samples equa
   assert.equal(new Set(payload.report.checks.map(c=>c.category)).size,13);
   assert.equal(new Set(payload.report.checks.map(c=>c.advice)).size,127);
   assert.equal(payload.report.mode, 'url-only');
-  assert.equal(payload.report.revision,4);
+  assert.equal(payload.report.revision,5);
   assert.equal(payload.report.pagesObserved, 2);
   assert.ok(payload.report.checks.every(c=>c.title && c.evidence && c.advice && c.source==='auto' && !Object.hasOwn(c,'question')));
   assert.equal(payload.report.coverage.assessed + payload.report.coverage.unknown + payload.report.coverage.notApplicable, 127);
@@ -87,10 +87,10 @@ test('the exported Code node contains the current rules and both UI samples equa
   const remaining=[25,26,43,49,52,67,68,73,74,75,76,77,78,79,99,101,102,103,105,110,111,112,113,114,115,116,122,125,126,127];
   assert.deepEqual(remaining.filter(n=>states.get(n)==='pass'),[26,49,76,105]);
   assert.deepEqual(remaining.filter(n=>states.get(n)==='na'),[43,52]);
-  assert.equal(remaining.filter(n=>states.get(n)==='unknown').length,21);
-  assert.deepEqual(remaining.filter(n=>states.get(n)==='warn'),[77,78,122]);
+  assert.equal(remaining.filter(n=>states.get(n)==='unknown').length,19);
+  assert.deepEqual(remaining.filter(n=>states.get(n)==='warn'),[77,78,99,122,125]);
   for (const n of [41,71,72,123,124]) assert.equal(states.get(n),'pass');
-  assert.deepEqual(payload.report.coverage,{assessed:97,unknown:21,notApplicable:9});
+  assert.deepEqual(payload.report.coverage,{assessed:99,unknown:19,notApplicable:9});
   assert.equal(states.get(28),'warn');
   assert.equal(states.get(25),'unknown');
   assert.deepEqual(fixture.coveragePages,{requested:1,observed:1});

@@ -192,12 +192,28 @@ function page127(snapshot, includeLinked = true) {
     '取得したHTML応答'+pages.length+'件のうち、Content-Typeとcharsetをともに確認できたものは'+typesGood+'件です。CSS、その他のテキスト応答、エラー画面は対象外です。',
     'HTML・CSS・JavaScript・テキスト出力の配信設定を棚卸しし、形式に適したContent-Typeと必要なcharsetを指定します。',typeKnown.length>0);
   const noAuthLink=inertDocument && h.hasNavigationMarkup===false && h.oauthLinks===0;
-  add(127,auth,'公開リンクに宣言されたOAuth・OIDCの認可方式','high',
-    h.oauthImplicit || h.oauthWeakChallenge || h.oauthInsecureEndpoint?'warn':h.oauthLinks>0 && h.oauthLinks===h.oauthCodePkce?'pass':noAuthLink?'na':'unknown',
-    h.oauthLinks ? '明示された認可リンク'+h.oauthLinks+'件中、トークンを直接返す方式の指定は'+h.oauthImplicit+'件、HTTPSのコード方式とS256の形式を確認できたものは'+h.oauthCodePkce+'件です。'+(h.oauthWeakChallenge?'平文チャレンジの指定があります。':'')+(h.oauthInsecureEndpoint?'HTTPの認可先が指定されています。':'')+'認可サーバーの設定は未観測です。' :
-      noAuthLink?'取得したHTMLにリンク、フォーム、自動遷移の宣言がなく、確認したスクリプトも遷移を開始しません。この文書内で認可リンクの方式を評価する対象はありません。':
-      'HTML中の公開リンクから実際の認可フローやサーバー側のクライアント設定を特定できません。',
-    '認可コード方式とPKCEを採用し、利用終了したImplicit・パスワードグラントをクライアント設定から除きます。',Number.isInteger(h.oauthLinks));
+  const redirectModes = {
+    'code-s256':['pass','HTTPSの認可先にコード方式とS256チャレンジ形式が宣言されています。'],
+    'front-channel-token':['warn','認可先にトークンを直接返す方式が宣言されています。'],
+    'plain-challenge':['warn','認可先に平文チャレンジが宣言されています。'],
+    'http-endpoint':['warn','認可先としてHTTPが指定されています。'],
+    'unspecified':['unknown','認可先の宣言から方式とチャレンジを一意に確定できません。']
+  };
+  const redirect = snapshot.pageFailure?.code==='REDIRECT' && snapshot.tls?.authorized===true &&
+    [301,302,303,307,308].includes(snapshot.statusCode) && Object.hasOwn(redirectModes,snapshot.oauthRedirect)
+    ? redirectModes[snapshot.oauthRedirect] : null;
+  const authTitle='公開リンク・転送応答に宣言されたOAuth・OIDCの認可方式';
+  const authAdvice='認可コード方式とPKCEを採用し、利用終了したImplicit・パスワードグラントをクライアント設定から除きます。';
+  if (redirect) {
+    add(127,auth,authTitle,'high',redirect[0],'入力URLのHTTPS転送応答のLocationに、認可リクエストの宣言がありました。'+redirect[1]+
+      '転送先への接続、チャレンジの検証、認可サーバーの設定は観測していません。',authAdvice,true);
+  } else {
+    add(127,auth,authTitle,'high',
+      h.oauthImplicit || h.oauthWeakChallenge || h.oauthInsecureEndpoint?'warn':h.oauthLinks>0 && h.oauthLinks===h.oauthCodePkce?'pass':noAuthLink?'na':'unknown',
+      h.oauthLinks ? '明示された認可リンク'+h.oauthLinks+'件中、トークンを直接返す方式の指定は'+h.oauthImplicit+'件、HTTPSのコード方式とS256の形式を確認できたものは'+h.oauthCodePkce+'件です。'+(h.oauthWeakChallenge?'平文チャレンジの指定があります。':'')+(h.oauthInsecureEndpoint?'HTTPの認可先が指定されています。':'')+'認可サーバーの設定は未観測です。' :
+        noAuthLink?'取得したHTMLにリンク、フォーム、自動遷移の宣言がなく、確認したスクリプトも遷移を開始しません。この文書内で認可リンクの方式を評価する対象はありません。':
+        'HTML中の公開リンクから実際の認可フローやサーバー側のクライアント設定を特定できません。',authAdvice,Number.isInteger(h.oauthLinks));
+  }
   add(95,supply,'外部資産URLのバージョン指定','medium',h.unknownAssetUrls ? 'unknown' : all(h.externalAssets,h.versionedAssets),
     ratio(h.externalAssets,h.versionedAssets)+' JavaScript・CSSのURLに明示された3区分の版番号を確認しました。固定コミットや内容ハッシュを使う構成は個別に確認します。',
     '外部配信のJavaScriptとCSSを具体的な版・コミット・内容ハッシュに固定し、更新時に差分と動作を検証します。');

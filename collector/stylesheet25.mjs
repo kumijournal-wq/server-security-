@@ -1,5 +1,6 @@
 import https from 'node:https';
 import { isIP } from 'node:net';
+import { declaredCorsHeaders } from './headers127.mjs';
 import { publicErrorHeaders } from './policy-auto.mjs';
 import { isPublicAddress } from './public-address.mjs';
 
@@ -17,6 +18,7 @@ export function observeStylesheet(page,address,signal,path,get=https.get) {
         const status=res.statusCode;
         if (!Number.isInteger(status) || status<100 || status>599) return resolve(null);
         const facts={state:'observed',status};
+        if (status>=200 && status<300) Object.assign(facts,declaredCorsHeaders(res.headersDistinct));
         if (status>=400) facts.errorHeaders=publicErrorHeaders(res.headersDistinct);
         resolve(facts);
       } finally { res.destroy(); }

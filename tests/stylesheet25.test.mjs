@@ -53,11 +53,11 @@ test('reads only status and boolean headers, pins the destination, leaves redire
   }
 });
 
-test('entry scope reads one page plus its declared stylesheet, with no redirect or auxiliary requests',async()=>{
+test('entry scope reads declared CSS and manifest only for successful HTML',async()=>{
   const extra=()=>assert.fail('entry-only must not inspect more resources');
   for(const status of [200,302]) {
-    const paths=[], styles=[];
-    const snap=await observe(page.href,{scope:'entry',resolve:async()=>[publicIp],
+    const paths=[], styles=[], manifests=[];
+    const snap=await observe(page.href,{scope:'entry',entryDnssec:false,resolve:async()=>[publicIp],
       request:async url=>{
         paths.push(url.href);
         return {statusCode:status,tls:{authorized:true},headers:{'content-type':['text/html'],location:['/about']},
@@ -65,7 +65,8 @@ test('entry scope reads one page plus its declared stylesheet, with no redirect 
       },assets:extra,stylesheet:async (url,ip,signal,path)=>{
         styles.push(path);
         return {state:'observed',status:404,errorHeaders:{debugHeader:true,html:true,csp:false,hsts:false,nosniff:false,versionShown:true}};
-      },mailDns:extra,dnssec:extra,head:extra,guidance:extra,policy:extra,manifest:extra});
+      },mailDns:extra,dnssec:extra,head:extra,guidance:extra,policy:extra,manifest:async (url,ip)=>{assert.equal(ip,publicIp); manifests.push(url.pathname); return {state:'valid',status:200};}});
+    assert.deepEqual(manifests,status===200?['/site.webmanifest']:[]);
     assert.deepEqual(paths,[page.href]);
     assert.deepEqual(styles,status===200?['/assets/main.css']:[]);
     assert.equal(snap.scope,'entry');
@@ -82,7 +83,7 @@ test('entry scope reads one page plus its declared stylesheet, with no redirect 
 
 test('404 sample extension changes precisely four outcomes and keeps original page observations',async()=>{
   const base=await makeSampleSnapshot({includeStylesheet:false});
-  const updated=await makeSampleSnapshot();
+  const updated=await makeSampleSnapshot({includeManifestHeaders:false});
   const {stylesheetResponse,...same}=updated;
   assert.deepEqual(same,base);
   assert.equal(stylesheetResponse.status,404);

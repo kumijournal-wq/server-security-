@@ -18,10 +18,10 @@ def sample_report(report):
     lines = [
         "# Site Signal｜URL自動診断のサンプルレポート",
         "",
-        "架空サイト「海辺の図書室」の公開2ページ・JavaScript・DNS・公開資料に、"
-        "以前から参照されていたCSSファイルの架空の404応答を加えたサンプルです。"
-        "この応答で新たに確認できた4項目と旧データでの結果は"
-        "[25項目の見直し表](25項目の見直し.md)にあります。",
+        "架空サイト「海辺の図書室」の公開2ページ、関連ファイル、DNSと公開資料を使ったサンプルです。"
+        "v5では、HTMLに既に記載されていたWebマニフェストについて、通常のGETで返ったという設定のCORSヘッダー2件を加えました。"
+        "この宣言で要確認になった2項目と旧データでの結果は"
+        "[21項目の見直し表](21項目の見直し.md)にあります。",
         "",
         f"**{report['score']}点・{report['grade']}評価**　採点対象 {report['coverage']['assessed']} / 127項目",
         "",
@@ -44,7 +44,7 @@ def sample_report(report):
 def source_paths():
     paths = {Path(name) for name in (
         ".gitignore", "README.md", "起動.command", "deploy/cloudflare.md", "scripts/package-release.py", "public/sample.json",
-        "配布/25項目の見直し.md", "配布/サンプル診断レポート.md",
+        "配布/21項目の見直し.md", "配布/25項目の見直し.md", "配布/サンプル診断レポート.md",
     )}
     for pattern in (
         "collector/*.mjs", "fixtures/*.json", "fixtures/*.mjs", "public/*.html", "public/*.js", "public/*.css",

@@ -43,7 +43,7 @@ return [{json:{ok:false,error:{code:'COLLECTOR_UNAVAILABLE',message:'取得サ�
 ];
 const edge = name => [{node:name,type:'main',index:0}];
 const connections = Object.fromEntries([[hook,[edge(route)]],[route,[edge(fixture),edge(observe)]],[fixture,[edge(rate)]],[observe,[edge(rate)]],[rate,[edge(respond)]]].map(([key,main])=>[key,{main}]));
-const workflow = {name:'Site Signal | URL自動診断 127項目 v4',id:WORKFLOW_ID,versionId:uuid(JSON.stringify(nodes)),active:false,nodes,connections,settings:{executionOrder:'v1',saveDataErrorExecution:'none',saveDataSuccessExecution:'none',saveManualExecutions:false,saveExecutionProgress:false},pinData:{}};
+const workflow = {name:'Site Signal | URL自動診断 127項目 v5',id:WORKFLOW_ID,versionId:uuid(JSON.stringify(nodes)),active:false,nodes,connections,settings:{executionOrder:'v1',saveDataErrorExecution:'none',saveDataSuccessExecution:'none',saveManualExecutions:false,saveExecutionProgress:false},pinData:{}};
 const report = {ok:true,report:evaluate127(sample)};
 await writeFile(join(base,'fixtures/sample.json'),JSON.stringify(sample,null,2)+'\n');
 await writeFile(join(base,'workflows/site-check.json'),JSON.stringify(workflow,null,2)+'\n');

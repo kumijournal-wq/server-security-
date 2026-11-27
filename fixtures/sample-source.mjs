@@ -6,9 +6,9 @@ import { summarizeResponse } from '../collector/observe.mjs';
 import { summarizeHtml } from '../collector/page127.mjs';
 import { summarizeSecurityTxt } from '../collector/policy-auto.mjs';
 import { observeDns } from '../collector/dns127.mjs';
-import { httpEntryHead } from '../collector/public-observations.mjs';
+import { httpEntryHead, readManifest } from '../collector/public-observations.mjs';
 // Replay the exact two pages and public settings used in the first URL-only edition.
-export async function makeSampleSnapshot({includeStylesheet=true}={}) {
+export async function makeSampleSnapshot({includeStylesheet=true,includeManifestHeaders=includeStylesheet}={}) {
   const origin=new URL('https://sample.example/');
   const now=new Date('2026-11-27T04:00:00.000Z');
   const contentType='text/html; charset=utf-8';
@@ -78,6 +78,14 @@ export async function makeSampleSnapshot({includeStylesheet=true}={}) {
       cb({statusCode:404,headersDistinct:{'content-type':['text/html; charset=utf-8'],server:['DemoHost/1.0'],
         'x-debug-token':['fictional'],'strict-transport-security':['max-age=86400'],'x-content-type-options':['nosniff']},destroy(){}});
       return {on(){}};
+    });
+  }
+  // v5 records the fictional GET headers of the manifest already linked by the v4 HTML.
+  if (includeManifestHeaders) {
+    fixture.manifest=await readManifest(new URL(home.manifestPath,origin),'93.184.216.34',undefined,async url=>{
+      assert.equal(url.href,'https://sample.example/site.webmanifest');
+      return {status:200,contentType:'application/manifest+json',bytes:Buffer.from('{"name":"海辺の図書室"}'),
+        truncated:false,headers:{'access-control-allow-origin':['null'],'access-control-allow-methods':['*']}};
     });
   }
   const json=JSON.stringify(fixture);

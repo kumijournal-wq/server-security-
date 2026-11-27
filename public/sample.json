@@ -2,7 +2,7 @@
   "ok": true,
   "report": {
     "edition": 127,
-    "revision": 4,
+    "revision": 5,
     "scope": "full",
     "mode": "url-only",
     "url": "https://sample.example/",
@@ -1094,9 +1094,9 @@
         "category": "CORS",
         "title": "CORSで応答するOriginの選択",
         "priority": "high",
-        "status": "unknown",
-        "evidence": "通常の取得はOriginを指定しません。応答の許可元は「指定なし」でした。異なるOriginに対する動的な照合動作は観測できません。",
-        "advice": "サーバーの許可リストと完全一致したOriginだけを応答に採用し、不一致なら共有用のヘッダーを省略します。",
+        "status": "warn",
+        "evidence": "Originを指定しないGETで、PWAマニフェスト1件の許可元に「nullオリジン」の宣言がありました。該当する応答の共有先を確認してください。異なるOriginへの応答動作は未観測です。",
+        "advice": "共有先を限定するページや資産では null や * の指定を見直し、登録した利用元と完全一致した場合だけCORSの許可元を返します。",
         "source": "auto",
         "id": "ref-99"
       },
@@ -1380,9 +1380,9 @@
         "category": "CORS",
         "title": "プリフライトで許可する操作の範囲",
         "priority": "high",
-        "status": "unknown",
-        "evidence": "観測した公開HTMLの通常のGET応答には、APIのプリフライトで許可する操作を示す情報がありません。",
-        "advice": "APIごとに利用元、必要なHTTPメソッド、要求ヘッダーを列挙し、CORSミドルウェアの許可範囲を合わせます。",
+        "status": "warn",
+        "evidence": "PWAマニフェスト1件の通常のGET応答で、Access-Control-Allow-Methods または Access-Control-Allow-Headers に * の宣言がありました。実際のプリフライト応答やAPIの操作可否は未観測です。",
+        "advice": "該当する配信経路で共有に必要なメソッドと要求ヘッダーを確かめ、APIと静的ファイルが意図した範囲のCORS設定を使うようにします。",
         "source": "auto",
         "id": "ref-125"
       },
@@ -1400,7 +1400,7 @@
       {
         "number": 127,
         "category": "認証・アクセス制御",
-        "title": "公開リンクに宣言されたOAuth・OIDCの認可方式",
+        "title": "公開リンク・転送応答に宣言されたOAuth・OIDCの認可方式",
         "priority": "high",
         "status": "unknown",
         "evidence": "対象HTML 2件。入力ページで確認した内容です。HTML中の公開リンクから実際の認可フローやサーバー側のクライアント設定を特定できません。",
@@ -1409,18 +1409,18 @@
         "id": "ref-127"
       }
     ],
-    "score": 91,
+    "score": 90,
     "grade": "A",
     "summary": {
       "pass": 81,
-      "warn": 14,
+      "warn": 16,
       "fail": 2,
-      "unknown": 21,
+      "unknown": 19,
       "na": 9
     },
     "coverage": {
-      "assessed": 97,
-      "unknown": 21,
+      "assessed": 99,
+      "unknown": 19,
       "notApplicable": 9
     }
   }

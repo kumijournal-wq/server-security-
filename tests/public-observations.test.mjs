@@ -4,6 +4,7 @@ import https from 'node:https';
 import {Readable} from 'node:stream';
 import test from 'node:test';
 import {httpEntryHead, readManifest, readSecurityPolicy} from '../collector/public-observations.mjs';
+import {observeStylesheet} from '../collector/stylesheet25.mjs';
 
 const page = new URL('https://audit.site.jp/reports/private-name');
 const address = '93.184.216.34';
@@ -119,4 +120,40 @@ test('uses the standard security policy URL with no redirect or body material re
   assert.equal(missing.errorHeaders.html,true);
   assert.doesNotMatch(JSON.stringify(missing),/opaque|private|site error page text/);
   assert.deepEqual(fixture.requests,[path,path,path]);
+});
+
+test('keeps only enumerated CORS metadata from the declared, successfully read manifest',async t=>{
+  const fixture=fileFixture(t,manifest.pathname);
+  const headers={'access-control-allow-origin':'null','access-control-allow-headers':'*, X-Private-Header',
+    'set-cookie':'secret-cookie=hidden'};
+  for (const [response,expected] of [
+    [{body:'{"start_url":"/private-location"}',headers},{corsOrigin:'opaque',preflight:{declared:true,wide:true},credentials:'absent'}],
+    [{body:'not a manifest',headers},undefined],
+    [{status:302,headers},undefined],
+    [{body:'{}'},undefined]
+  ]) {
+    fixture.queue.push(response);
+    const result=await readManifest(manifest,address,signal);
+    assert.deepEqual(result.corsHeaders,expected);
+    assert.doesNotMatch(JSON.stringify(result),/X-Private-Header|secret-cookie|private-location/);
+  }
+  assert.deepEqual(fixture.requests,Array(4).fill(manifest.pathname));
+});
+
+test('reads CORS declarations from the stylesheet response without a body, Origin or additional request',async()=>{
+  const path='/assets/main.css';
+  let requests=0;
+  const get=(options,respond)=>{
+    requests++;
+    validateConnection(options,path,true);
+    assert.equal(options.method,'GET');
+    respond({statusCode:200,headersDistinct:{'access-control-allow-origin':['https://private.example'],
+      'access-control-allow-methods':['*'],'access-control-allow-credentials':['true']},destroy(){},
+      [Symbol.asyncIterator](){assert.fail('unexpected body read');}});
+    return new EventEmitter();
+  };
+  const result=await observeStylesheet(page,address,signal,path,get);
+  assert.equal(requests,1);
+  assert.deepEqual(result,{state:'observed',status:200,
+    corsHeaders:{corsOrigin:'specific',preflight:{declared:true,wide:true},credentials:'enabled'}});
 });

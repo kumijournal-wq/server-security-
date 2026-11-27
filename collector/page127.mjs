@@ -65,6 +65,43 @@ function safeUrl(raw, base) {
 function tokens(value = '') { return value.toLowerCase().trim().split(/\s+/).filter(Boolean); }
 function isHTTP(url) { return ['http:', 'https:'].includes(url?.protocol); }
 
+// Classify only the declaration; never retain identifiers, challenge values or destinations.
+function authorizationDeclaration(target) {
+  if (!isHTTP(target)) return null;
+  const params = target.searchParams;
+  if (!params.has('response_type') || !params.has('client_id')) return null;
+  const facts = {insecure:false,implicit:false,plain:false,codeS256:false};
+  const emptyOrInvalidParameter = [...params].some(([key,value]) =>
+    !key || !value.trim() || /[\x00-\x1f\x7f\ufffd]/.test(key+value));
+  if (target.username || target.password || target.hash || new Set(params.keys()).size!==params.size || emptyOrInvalidParameter) return facts;
+  const types = params.get('response_type').split(' ');
+  if (new Set(types).size!==types.length || types.some(type=>!['code','token','id_token'].includes(type))) return facts;
+  const method = params.get('code_challenge_method');
+  const challenge = params.get('code_challenge');
+  if (method && !challenge) return facts;
+  facts.insecure = target.protocol!=='https:';
+  facts.implicit = types.includes('token') || (types.includes('id_token') && !types.includes('code'));
+  facts.plain = method === 'plain' || (!method && Boolean(challenge));
+  facts.codeS256 = !facts.insecure && types.length === 1 && types[0] === 'code' && method === 'S256' &&
+    /^[A-Za-z0-9_-]{43}$/.test(challenge || '');
+  return facts;
+}
+
+export function summarizeOAuthRedirect(page, raw) {
+  if (page?.protocol!=='https:' || raw?.tls?.authorized!==true || ![301,302,303,307,308].includes(raw.statusCode)) return null;
+  const values = raw.headers?.location;
+  if (!Array.isArray(values) || values.length !== 1) return null;
+  const location = values[0];
+  if (typeof location!=='string' || location.length>8192 || !/^https?:\/\/[^/?#]/i.test(location) ||
+      /[\s\x00-\x1f\x7f\\#]|%(?![0-9a-f]{2})/i.test(location)) return null;
+  const facts = authorizationDeclaration(safeUrl(location));
+  if (!facts) return null;
+  if (facts.insecure) return 'http-endpoint';
+  if (facts.implicit) return 'front-channel-token';
+  if (facts.plain) return 'plain-challenge';
+  return facts.codeS256 ? 'code-s256' : 'unspecified';
+}
+
 // Optional transport callbacks see only explicitly linked, conventional public resources.
 // A URL never becomes a network destination just because its name appears in this list.
 const publicPage = /^\/(?:(?:en|ja|jp|fr|de|es|ko|zh)(?:-[a-z]{2})?\/)?(?:(?:about(?:-us)?|company|profile|corporate|contact(?:-us)?|access|news|topics|information|info|services?|products?|solutions?|business|support|help|faq|guide|privacy(?:-policy)?|terms(?:-of-service)?|legal|accessibility|overview|index)(?:\.html?)?\/?|)$/i;
@@ -335,17 +372,13 @@ function treeFacts(tree, url, {onPublicLinks,onManifest,onScriptSources,onStyles
       if(!isHTTP(target)) continue;
       facts.sessionUrlReferences++;
       if([...target.searchParams.keys()].some(k=>sessionKey.test(k)) || /;jsessionid=/i.test(target.pathname)) facts.sessionParameterLinks++;
-      if (['a','area'].includes(tag) && target.searchParams.has('client_id') && target.searchParams.has('response_type')) {
-        const types=target.searchParams.get('response_type').trim().split(/\s+/);
-        facts.oauthLinks++;
-        if(types.includes('token') || types.includes('id_token') && !types.includes('code')) facts.oauthImplicit++;
-        if (target.protocol!=='https:') facts.oauthInsecureEndpoint++;
-        const method=target.searchParams.get('code_challenge_method');
-        const challenge=target.searchParams.get('code_challenge');
-        if (method==='plain' || (!method && challenge)) facts.oauthWeakChallenge++;
-        const unambiguous=['client_id','response_type','code_challenge','code_challenge_method'].every(key=>target.searchParams.getAll(key).length===1);
-        if (types.length===1 && types[0]==='code' && method==='S256' && /^[a-zA-Z0-9_-]{43}$/.test(challenge || '') &&
-            target.protocol==='https:' && unambiguous) facts.oauthCodePkce++;
+      if (tag==='a' || tag==='area') {
+        const declaration=authorizationDeclaration(target);
+        if (declaration) facts.oauthLinks++;
+        if (declaration?.implicit) facts.oauthImplicit++;
+        if (declaration?.insecure) facts.oauthInsecureEndpoint++;
+        if (declaration?.plain) facts.oauthWeakChallenge++;
+        if (declaration?.codeS256) facts.oauthCodePkce++;
       }
     }
     if (tag==='script') {

@@ -216,7 +216,15 @@
   },
   "manifest": {
     "state": "valid",
-    "status": 200
+    "status": 200,
+    "corsHeaders": {
+      "corsOrigin": "opaque",
+      "preflight": {
+        "declared": true,
+        "wide": true
+      },
+      "credentials": "absent"
+    }
   },
   "pages": [
     {

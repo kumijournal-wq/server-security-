@@ -11,8 +11,8 @@ const assets = new Map([
 ]);
 const root = new URL('../public/', import.meta.url);
 export const WEB_PORT = 17840;
-export const WORKFLOW_ID = 'SiteSignalReview25';
-export const WEBHOOK_PATH = 'site-check-review-25';
+export const WORKFLOW_ID = 'SiteSignalReview21';
+export const WEBHOOK_PATH = 'site-check-review-21';
 export const WEBHOOK = 'http://127.0.0.1:17841/webhook/'+WEBHOOK_PATH;
 
 function send(res, status, data, type='application/json; charset=utf-8') {

@@ -29,7 +29,7 @@
               <div class="input-wrap"><span class="link-icon" aria-hidden="true"></span><input id="target" name="url" type="text" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="2048" placeholder="https://example.jp/" aria-describedby="target-hint" required></div>
               <button type="submit" id="run" class="primary">診断を開始</button>
             </div>
-            <details class="entry-help"><summary>このURLで確認できる範囲</summary><p id="target-hint">入力ページと、直接参照する同一オリジンのCSS最大1件を確認します。運営者が登録したドメインでは、下層ページ・関連資料・公開DNSも診断します。</p></details>
+            <details class="entry-help"><summary>このURLで確認できる範囲</summary><p id="target-hint">入力ページと、そこから直接参照する同一オリジンのCSS・Webマニフェストを各1件まで確認します。公開版はDNSSECの確認にホスト名をCloudflareへ送ります。登録ドメインでは下層ページ・関連資料・公開DNSも診断します。</p></details>
           </form>
           <p id="progress" class="feedback" role="status" aria-live="polite"></p>
           <div id="error" class="error" role="alert" hidden></div>

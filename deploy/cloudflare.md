@@ -28,7 +28,9 @@ cloudflared tunnel --url http://127.0.0.1:17844
 
 ## 診断の範囲
 
-一般のURLでは、入力したページのHTMLと応答ヘッダーを確認します。そのHTMLが同じオリジンのCSSファイルを直接参照している場合は、最大1件のHTTPステータスと応答ヘッダーも使って、全127項目を判定します。公開画面自身のホストと、運営者が管理権限を確認したホストでは、最大5ページ、関連する公開資料・DNSも確認します。対象ホストを追加する場合は、ゲートウェイの起動時に `SITE_CHECK_PUBLIC_TARGETS` を指定します。
+一般のURLは入力ページと、そのHTMLが直接参照する同じオリジンのCSS・Webマニフェスト（各最大1件）を調べます。通常の応答に現れたCORSの宣言と、入力URLが返すOAuth・OpenID Connectの認可転送も判定に使います。診断サービスの起動時に `SITE_CHECK_DNSSEC_RESOLVER=cloudflare` を設定すると、一般のURLでもCloudflareのDNS over HTTPSを使って対象ホスト名のアドレスレコードを検証します。
+
+公開画面自身のホストと、運営者が管理権限を確認したホストでは、最大5ページ、関連する公開資料・DNSも確認します。対象ホストを追加する場合は、ゲートウェイの起動時に `SITE_CHECK_PUBLIC_TARGETS` を指定します。
 
 ```sh
 SITE_CHECK_PUBLIC_ORIGIN=https://check.example.org \

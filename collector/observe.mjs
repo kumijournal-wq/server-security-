@@ -7,7 +7,7 @@ import { httpEntryHead, readSecurityPolicy, readManifest } from './public-observ
 import { createGunzip, createBrotliDecompress, createInflate } from 'node:zlib';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { summarizeHtml } from './page127.mjs';
+import { summarizeHtml, summarizeOAuthRedirect } from './page127.mjs';
 import { observeDns, summarizeOpsHeaders } from './dns127.mjs';
 import { extraHeaderSnapshot } from './headers127.mjs';
 import { isIP } from 'node:net';
@@ -286,6 +286,7 @@ function sameSiteRedirect(page,raw) {
 
 export async function observe(input, {
   resolve=resolveHost, request=singleGet, mailDns=observeDns, head=httpEntryHead,
+  entryDnssec=process.env.SITE_CHECK_DNSSEC_RESOLVER==='cloudflare',
   policy=readSecurityPolicy, manifest=readManifest, guidance=readPublicGuidance, dnssec=observeDnssec, assets=inspectDeclaredAssets, stylesheet=observeStylesheet, scope='full', timeout=18000, now=()=>new Date(),
 }={}) {
   // For a supplied HTTP URL, first examine the page over HTTPS. HTTP is used only for HEAD /.
@@ -312,7 +313,7 @@ export async function observe(input, {
   let current=page;
   const inputAddress=await resolveAddress(page.hostname);
   let address=inputAddress;
-  let raw, snapshot, failure;
+  let raw, snapshot, failure, oauthRedirect;
   let redirectDowngrade=false;
   const visited=new Set();
   try {
@@ -322,7 +323,9 @@ export async function observe(input, {
       if ([301,302,303,307,308].includes(raw.statusCode) && raw.headers.location?.length===1) {
         try { redirectDowngrade=new URL(raw.headers.location[0],current).protocol==='http:'; } catch { /* No valid redirect. */ }
       }
-      const next=scope==='entry' ? null : sameSiteRedirect(current,raw);
+      const declaredAuth=summarizeOAuthRedirect(current,raw);
+      oauthRedirect=hop===0 ? declaredAuth : null;
+      const next=scope==='entry' || declaredAuth ? null : sameSiteRedirect(current,raw);
       if (!next || visited.has(next.href) || hop===2) break;
       if (next.hostname!==current.hostname) address=await resolveAddress(next.hostname);
       current=next;
@@ -333,15 +336,20 @@ export async function observe(input, {
     if (error instanceof ObservationError && error.code==='UNAVAILABLE_HOST') throw error;
     failure=publicError(error,signal);
     snapshot={url:current.href,checkedAt:now().toISOString(),headers:{},tls:raw?.tls || {},statusCode:raw?.statusCode ?? null,
-      pageFailure:{code:failure.code,message:failure.message}};
+      ...(oauthRedirect?{oauthRedirect}:{}),pageFailure:{code:failure.code,message:failure.message}};
   }
 
   const aux=budget(4200);
   const cssResponse=!failure && raw?.cssPath
     ? stylesheet(current,address,aux,raw.cssPath).catch(()=>null) : null;
+  const manifestPath=!failure && raw?.manifestPath;
+  const hasManifest=typeof manifestPath==='string' && /^\/(?:[a-z][a-z-]{0,24}\/)?(?:[a-z][a-z0-9-]{0,48}\.webmanifest|manifest\.json)$/i.test(manifestPath);
+  const manifestResponse=hasManifest ? manifest(new URL(manifestPath,current),address,aux).catch(()=>({state:'unavailable'})) : null;
+  const signedAddress=scope!=='entry' || entryDnssec
+    ? dnssec(current.hostname,aux,{family:isIP(address)}).catch(()=>({state:'unavailable'})) : null;
   if (scope==='entry') {
-    const stylesheetResponse=await cssResponse;
-    return {...snapshot,...(stylesheetResponse?{stylesheetResponse}:{}),scope:'entry',requestedUrl,
+    const [stylesheetResponse,manifestFacts,dnssecFacts]=await Promise.all([cssResponse,manifestResponse,signedAddress]);
+    return {...snapshot,...(manifestFacts?{manifest:manifestFacts}:{}),...(dnssecFacts?{dnssec:dnssecFacts}:{}),...(stylesheetResponse?{stylesheetResponse}:{}),scope:'entry',requestedUrl,
       redirectDowngrade,redirectHops:0,pages:[],coveragePages:{requested:0,observed:0}};
   }
   // All requests reuse a public address verified for the final hostname. Additional page links
@@ -370,16 +378,14 @@ export async function observe(input, {
     [assetInput(snapshot,raw),...rows.map(row=>row.document)],
     {address,resolveAddress,signal:budget(3500)}
   )).catch(()=>null);
-  const manifestPath=!failure && raw?.manifestPath;
-  const hasManifest=typeof manifestPath==='string' && /^\/(?:[a-z][a-z-]{0,24}\/)?(?:[a-z][a-z0-9-]{0,48}\.webmanifest|manifest\.json)$/i.test(manifestPath);
   const [dns,httpEntry,securityTxt,manifestFacts,pages,publicGuidance,dnssecFacts,checkedScripts]=await Promise.all([
     mailDns(current.hostname,aux).catch(()=>null),
     head(page,inputAddress,aux).catch(()=>({state:'unavailable'})),
     failure ? null : policy(current,address,aux,now()).catch(()=>null),
-    hasManifest ? manifest(new URL(manifestPath,current),address,aux).catch(()=>({state:'unavailable'})) : null,
+    manifestResponse,
     loadPages,
     failure ? null : guidance(current,address,aux,loadPages).catch(()=>null),
-    dnssec(current.hostname,aux,{family:isIP(address)}).catch(()=>({state:'unavailable'})),
+    signedAddress,
     scriptFacts,
   ]);
   if (Array.isArray(checkedScripts) && checkedScripts.length===pages.length+1) {

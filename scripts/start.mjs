@@ -107,7 +107,7 @@ async function main() {
       if (res.ok) {
         const sample=await fetch(WEBHOOK,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'sample'}),signal:AbortSignal.timeout(65000)});
         const data=await sample.json();
-        if (!sample.ok || !data.ok || data.report?.checks?.length!==127 || data.report?.revision!==4) {await sleep(2000);continue;}
+        if (!sample.ok || !data.ok || data.report?.checks?.length!==127 || data.report?.revision!==5) {await sleep(2000);continue;}
         if (stopping) return;
         ready=true;
         console.log('\n診断画面 '+portal+'   |   終了 Ctrl+C\n');

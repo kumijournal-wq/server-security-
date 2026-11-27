@@ -175,6 +175,32 @@ test('No.99 flags broad explicit origins on normal HTML responses and leaves dyn
   assert.equal(review({vary:['Origin']}).get(99).status,'unknown');
 });
 
+test('No.99 and No.125 identify only explicit reviewable declarations on the named static response',()=>{
+  for (const [key,state,label] of [['manifest','valid','PWAマニフェスト'],['stylesheetResponse','observed','CSS参照先']]) {
+    function onAsset(headers,overrides={}) {
+      const {headerFacts}=extraHeaderSnapshot(new URL(baseline.url),{headers},instant);
+      return review({},{[key]:{state,status:200,corsHeaders:headerFacts,...overrides}});
+    }
+    const flagged=onAsset({'access-control-allow-origin':['null'],'access-control-allow-methods':['GET,*']});
+    for (const n of [99,125]) {
+      assert.equal(flagged.get(n).status,'warn');
+      assert.ok(flagged.get(n).evidence.includes(label+'1件'));
+      assert.ok(flagged.get(n).evidence.includes('未観測'));
+    }
+    for (const [headers,overrides] of [
+      [{'access-control-allow-origin':['*']}],
+      [{'access-control-allow-origin':['https://reader.example'],'access-control-allow-methods':['GET,HEAD']}],
+      [{'access-control-allow-origin':['null','null'],'access-control-allow-methods':['*,bad token']}],
+      [{allow:['GET,HEAD,OPTIONS']}],
+      [{'access-control-allow-origin':['null'],'access-control-allow-methods':['*']},{status:302}],
+      [{'access-control-allow-origin':['null'],'access-control-allow-methods':['*']},{state:'unavailable'}]
+    ]) {
+      const result=onAsset(headers,overrides);
+      for (const n of [99,125]) assert.equal(result.get(n).status,'unknown');
+    }
+  }
+});
+
 test('legacy TLS on a separately observed same-origin HTML connection is evidence about the minimum',()=>{
   const extra=(url,protocol,authorized=true)=>({...baseline,url,headers:{'content-type':['text/html']},tls:{authorized,protocol}});
   const previous={...baseline.tls,protocol:'TLSv1.3'};
