@@ -1,82 +1,61 @@
 <!doctype html>
 <html lang="ja">
 <head>
+  <link rel="icon" href="data:,">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#123a37">
+  <meta name="theme-color" content="#0a1220">
   <title>Site Signal | Webサイトのセキュリティ設定診断</title>
-  <meta name="description" content="Webサイトのセキュリティ設定を13分類127項目で点検し、根拠と個別対策を表示します。">
+  <meta name="description" content="Webサイトの公開設定を13分類・127項目で点検し、根拠と対策を表示します。">
   <link rel="stylesheet" href="./style.css">
   <script src="./app.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">本文へ移動</a>
-  <header class="masthead">
-    <div class="shell topbar">
-      <a href="#main" class="brand" aria-label="Site Signal トップ">
-        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span>Site Signal</span>
-      </a>
-      <nav aria-label="ページ内ナビゲーション"><a href="#entry">診断フォーム</a><a href="#scope">診断範囲</a></nav>
-    </div>
-  </header>
+  <header class="masthead"><div class="shell topbar">
+    <a href="#main" class="brand" aria-label="Site Signal トップ"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Site Signal</a>
+    <nav aria-label="ページ内ナビゲーション"><a href="#entry">URL診断</a><a href="#scope">診断範囲</a></nav>
+  </div></header>
+
   <main id="main" class="shell">
     <section class="intro" aria-labelledby="title">
       <div class="intro-copy">
-        <p class="kicker"><span class="kicker-line" aria-hidden="true"></span>n8n ワークフロー</p>
-        <h1 id="title">Webサイトの<br>セキュリティ設定診断<span class="title-stop" aria-hidden="true">.</span></h1>
-        <p class="lead">サイトのURLを入力すると、n8nが公開情報をもとに13分類・127項目を診断し、項目ごとの根拠と対策を表示します。</p>
+        <h1 id="title">Webサイトの<br><span>セキュリティ診断</span></h1>
+        <p class="lead">URLを入力すると、公開設定を127項目で診断。各項目の判定根拠と、次に取るべき対策を確認できます。</p>
+        <section id="entry" class="form-card" aria-labelledby="form-title">
+          <h2 id="form-title"><label for="target">診断するURL</label></h2>
+          <form id="check-form" novalidate>
+            <div class="input-line">
+              <div class="input-wrap"><span class="link-icon" aria-hidden="true"></span><input id="target" name="url" type="text" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="2048" placeholder="https://example.jp/" aria-describedby="target-hint" required></div>
+              <button type="submit" id="run" class="primary">診断を開始</button>
+            </div>
+            <details class="entry-help"><summary>このURLで確認できる範囲</summary><p id="target-hint">入力ページと、直接参照する同一オリジンのCSS最大1件を確認します。運営者が登録したドメインでは、下層ページ・関連資料・公開DNSも診断します。</p></details>
+          </form>
+          <p id="progress" class="feedback" role="status" aria-live="polite"></p>
+          <div id="error" class="error" role="alert" hidden></div>
+          <noscript><p class="error">フォームを利用するには、JavaScriptを有効にしてください。</p></noscript>
+        </section>
       </div>
-      <figure class="diagram" aria-label="HTTPS接続で取得する情報の例。TLS、HTTPヘッダー、Cookie属性。">
-        <div class="diagram-grid" aria-hidden="true"></div>
-        <div class="diagram-label" aria-hidden="true">RESPONSE LAYERS</div>
-        <div class="stack" aria-hidden="true">
-          <i class="plane plane-bottom"></i><i class="plane plane-middle"></i><i class="plane plane-top"></i><i class="plane core"></i>
-        </div>
-        <div class="wire-label wire-tls" aria-hidden="true">TLS</div>
-        <div class="wire-label wire-http" aria-hidden="true">HTTP HEADERS</div>
-        <div class="wire-label wire-cookie" aria-hidden="true">COOKIE</div>
+      <figure class="signal">
+        <div class="signal-art" aria-hidden="true"><canvas id="signal-wave"></canvas></div>
+        <figcaption class="signal-foot">
+          <div class="metric"><strong>127</strong><span>診断項目</span></div>
+          <div class="metric"><strong>13</strong><span>分類</span></div>
+          <button type="button" id="sample" class="sample-button">サンプル結果を見る<span aria-hidden="true">↗</span></button>
+        </figcaption>
       </figure>
     </section>
-
-    <section id="entry" class="form-card" aria-labelledby="form-title">
-      <div class="form-heading">
-        <h2 id="form-title">診断するURL</h2>
-        <button type="button" id="sample" class="sample-button">サンプル結果を見る</button>
-      </div>
-      <form id="check-form" novalidate>
-        <label class="sr-only" for="target">診断する公開ページのURL</label>
-        <div class="input-line">
-          <div class="input-wrap"><span class="link-icon" aria-hidden="true"></span><input id="target" name="url" type="text" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="2048" placeholder="https://example.jp/" aria-describedby="target-hint" required></div>
-          <button type="submit" id="run" class="primary">診断を開始</button>
-        </div>
-        <p class="form-hint" id="target-hint">公開版では入力したページと、そこから直接参照する同一オリジンのCSSを最大1件確認します。運営者が登録したドメインは、下層ページ・関連資料・公開DNSも診断します。</p>
-      </form>
-      <p id="progress" class="feedback" role="status" aria-live="polite"></p>
-      <div id="error" class="error" role="alert" hidden></div>
-      <noscript><p class="error">フォームを利用するには、ブラウザーのJavaScriptを有効にしてください。</p></noscript>
-    </section>
-
     <section id="results" class="results" aria-labelledby="result-title" hidden>
-      <div class="section-heading">
-        <div>
-          <h2 id="result-title" tabindex="-1">診断結果</h2>
-        </div>
-        <button type="button" id="print" class="outline">印刷・PDF保存</button>
-      </div>
+      <div class="section-heading"><div class="result-heading"><h2 id="result-title" tabindex="-1">診断結果</h2><p id="result-target" class="result-target"></p></div><button type="button" id="print" class="outline">印刷・PDF保存</button></div>
       <div id="report-body"></div>
     </section>
-
     <section id="scope" class="scope" aria-labelledby="scope-title">
-      <div class="section-heading"><div>
-        <h2 id="scope-title">診断範囲</h2>
-      </div></div>
+      <div class="section-heading"><h2 id="scope-title">診断範囲</h2></div>
       <div class="scope-grid">
-        <article><div class="scope-symbol sym-tls" aria-hidden="true"><i></i></div><h3>TLS・証明書</h3><p>HTTPS接続で使われた通信方式と、サーバー証明書の状態を確認します。</p></article>
-        <article><div class="scope-symbol sym-headers" aria-hidden="true"><i></i><i></i><i></i></div><h3>HTTPヘッダー</h3><p>応答ヘッダーから、コンテンツの読み込みやページの埋め込みを制御する設定を読み取ります。</p></article>
-        <article><div class="scope-symbol sym-cookie" aria-hidden="true"><i></i><i></i></div><h3>HTML・DNS・運用設定</h3><p>フォームや外部資産の読み込み、メールのなりすまし対策、公開ファイルの管理を点検します。</p></article>
+        <article><b class="sym sym-tls" aria-hidden="true"><i></i></b><h3>TLS・証明書</h3><p>HTTPSの通信方式と、サーバー証明書の状態を確認します。</p></article>
+        <article><b class="sym sym-headers" aria-hidden="true"><i></i></b><h3>HTTPヘッダー</h3><p>コンテンツの読み込みや、ページの埋め込みを制御する設定を見ます。</p></article>
+        <article><b class="sym sym-web" aria-hidden="true"><i></i></b><h3>HTML・DNS・運用設定</h3><p>フォーム、外部資産、メールのなりすまし対策、公開ファイルの管理を点検します。</p></article>
       </div>
-      <p class="scope-note">入口診断は入力した1ページの応答、証明書、HTMLを確認します。そのHTMLが同一オリジンのCSSを直接参照していれば、最大1件のHTTPステータスとヘッダーも確認します。詳細診断ではリンク先の案内ページを含む最大5ページ、関連資料、公開DNSを調べます。判定できない項目には理由と対策を表示します。</p>
     </section>
   </main>
   <footer><div class="shell footer-inner"><span class="footer-brand">Site Signal</span><span>Powered by n8n</span></div></footer>

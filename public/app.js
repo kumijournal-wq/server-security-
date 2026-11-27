@@ -130,14 +130,13 @@
   function badge(status) {
     return dom("span", "status status-" + status, statusNames[status]);
   }
-  function buildSummary(report, demo) {
-    const header = dom("div", "report-hero");
+  function buildSummary(report) {
+    const header = dom("section", "report-hero");
     const score = dom("div", "score-box");
     score.setAttribute("aria-label", report.grade ? "設定評価 " + report.grade + "、" + report.score + "点" : "スコア算出対象外");
     score.append(dom("b", "", report.grade ?? "―"), dom("small", "", report.score == null ? "算出対象外" : report.score + " / 100"));
     const meta = dom("div", "report-meta");
-    if (demo) meta.append(dom("span", "sample-tag", "サンプルデータ"));
-    meta.append(dom("p", "report-url", report.url));
+    meta.append(dom("h3", "score-title", "総合評価"));
     const date = formatDate(report.checkedAt);
     if (date) meta.append(dom("p", "report-date", "診断日時　" + date));
     if (report.scope === "entry") {
@@ -268,25 +267,37 @@
     return {section,openCheck};
   }
 
-  function buildPriorities(checks, openCheck) {
+  function buildPriorities(report, openCheck) {
     const section = dom("section", "report-section priorities");
-    section.append(dom("h3", "", "優先して確認する項目"));
+    const heading = dom("div", "priority-heading");
+    heading.append(dom("h3", "", "優先対策"));
+    section.append(heading);
+
     const rank = { high: 0, medium: 1, low: 2 };
-    const work = checks.filter(check => check.status === "fail" || check.status === "warn")
+    const findings = report.checks.filter(check => check.status === "fail" || check.status === "warn")
       .sort((a, b) => (rank[a.priority] ?? 3) - (rank[b.priority] ?? 3) ||
-        Number(a.status !== "fail") - Number(b.status !== "fail")).slice(0, 3);
-    if (!work.length) {
-      section.append(dom("p", "empty", "要改善・要確認に該当する項目はありません。"));
+        Number(a.status !== "fail") - Number(b.status !== "fail"));
+    if (!findings.length) {
+      const message = report.pageFailure
+        ? "ページの取得が完了せず、優先対策を特定できませんでした。総合評価の欄で取得状況を確認してください。"
+        : "今回判定できた範囲では、要改善・要確認の項目はありません。";
+      section.append(dom("p", "priority-empty", message));
       return section;
     }
+
+    const work = findings.slice(0, 3);
+    heading.append(dom("p", "priority-count", findings.length > work.length
+      ? "要改善・要確認 " + findings.length + "件のうち上位" + work.length + "件"
+      : "要改善・要確認 " + findings.length + "件"));
     const list = dom("ul", "priority-list");
     for (const check of work) {
-      const item = dom("li");
+      const item = dom("li", "priority-card");
+      const label = dom("div", "priority-meta");
+      label.append(badge(check.status), dom("span", "check-reference", "項目 " + check.number));
       const button = dom("button", "priority-link", check.title);
       button.type = "button";
       button.addEventListener("click", () => openCheck(check));
-      item.append(badge(check.status), button);
-      if (check.advice) item.append(dom("p", "", check.advice));
+      item.append(label, button, dom("p", "priority-advice", check.advice));
       list.append(item);
     }
     section.append(list);
@@ -296,7 +307,8 @@
     const state = {status:"all",category:"all",query:""};
     const details=buildChecks(report.checks,state,demo ? report.revision : 0);
     const note=dom("p","review-note","採点対象は、公開情報から判定できた項目です。「判定不能」の項目を開くと、確認できなかった理由と対策を表示します。");
-    find("report-body").replaceChildren(buildSummary(report,demo),buildPriorities(report.checks,details.openCheck),note,details.section);
+    find("result-target").textContent = report.url;
+    find("report-body").replaceChildren(buildPriorities(report, details.openCheck), buildSummary(report), note, details.section);
     find("result-title").textContent = demo ? "サンプル診断結果" : "診断結果";
     document.title = (demo ? "サンプル診断結果" : "診断結果") + " | Site Signal";
     results.hidden = false;
@@ -344,4 +356,72 @@
     previouslyOpen.forEach(([row]) => { row.open = true; });
   });
   window.addEventListener("afterprint", () => { previouslyOpen.forEach(([row, open]) => { row.open = open; }); });
+})();
+
+// This static illustration redraws only when its display size changes.
+(() => {
+  const canvas = document.getElementById("signal-wave");
+  const context = canvas?.getContext("2d");
+  if (!context) return;
+
+  function heightAt(u, v) {
+    const center = 0.38 + 0.14 * Math.sin(3.5 * v - 0.65);
+    const ridge = (u - center) / (0.139 + 0.018 * Math.cos(4 * v));
+    const shoulder = (u - 0.65 - 0.045 * Math.sin(5 * v)) / 0.24;
+    return Math.exp(-ridge * ridge) * (0.69 + 0.26 * Math.cos(2.35 * v + 0.3))
+      + Math.exp(-shoulder * shoulder) * (0.28 + 0.16 * Math.cos(5 * v - 0.35))
+      + 0.04 * (1 + Math.sin(7 * u - 2.8 * v)) * Math.sin(Math.PI * v);
+  }
+
+  function paint() {
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    if (!width || !height) return;
+    const scale = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    context.setTransform(scale, 0, 0, scale, 0, 0);
+    context.fillStyle = "#0c1829";
+    context.fillRect(0, 0, width, height);
+    const glow = context.createRadialGradient(width * 0.65, height * 0.6, 0, width * 0.65, height * 0.6, width * 0.65);
+    glow.addColorStop(0, "rgba(20,78,82,.23)");
+    glow.addColorStop(1, "rgba(7,21,38,0)");
+    context.fillStyle = glow;
+    context.fillRect(0, 0, width, height);
+
+    const strips = 55;
+    const steps = 122;
+    for (let strip = strips; strip >= 0; strip--) {
+      const v = strip / strips;
+      const tint = 1 - v;
+      context.beginPath();
+      for (let step = 0; step <= steps; step++) {
+        const u = step / steps;
+        const x = width * (0.04 + 0.73 * u + 0.22 * v);
+        const y = height * (0.57 + 0.24 * u - 0.33 * v - 0.44 * heightAt(u, v));
+        if (step === 0) context.moveTo(x, y);
+        else context.lineTo(x, y);
+      }
+      context.lineWidth = 0.69 + tint * 0.47;
+      context.strokeStyle = "hsla(" + (180 + v * 34) + ",78%," + (46 + tint * 23) + "%," + (0.65 + tint * 0.33) + ")";
+      context.stroke();
+    }
+
+    context.strokeStyle = "rgba(121,195,212,.24)";
+    context.lineWidth = 0.65;
+    for (const x of [15, width - 15]) {
+      for (const y of [15, height - 15]) {
+        context.beginPath();
+        context.moveTo(x - 3, y);
+        context.lineTo(x + 3, y);
+        context.moveTo(x, y - 3);
+        context.lineTo(x, y + 3);
+        context.stroke();
+      }
+    }
+  }
+
+  paint();
+  if ("ResizeObserver" in window) new ResizeObserver(paint).observe(canvas);
+  else window.addEventListener("resize", paint);
 })();
