@@ -626,6 +626,19 @@ footer {
   min-width: 0;
 }
 
+.result-toolbar,.result-actions {
+  flex-wrap: wrap;
+}
+
+.result-actions {
+  display: flex;
+  gap: .5rem;
+}
+
+.result-actions a {
+  text-decoration: none;
+}
+
 .result-target {
   margin-top: .35rem;
   color: var(--muted);

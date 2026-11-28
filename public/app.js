@@ -9,6 +9,7 @@
   const progress = find("progress");
   const error = find("error");
   const results = find("results");
+  const csvLink = find("export-csv");
   const statusNames = { pass: "良好", warn: "要確認", fail: "要改善", na: "対象外", unknown: "判定不能" };
   const filterOrder = ["all", "fail", "warn", "pass", "unknown", "na"];
   if (location.protocol === "file:") {
@@ -129,6 +130,34 @@
   }
   function badge(status) {
     return dom("span", "status status-" + status, statusNames[status]);
+  }
+  function csvRow(cells) {
+    return cells.map(value => {
+      let text = String(value ?? "");
+      // A spreadsheet can interpret even a quoted CSV field as a formula.
+      if (/^[\t\r\n]|^[\s\u0000-\u001f]*[=+@＝＋＠－-]/u.test(text)) text = "'" + text;
+      return '"' + text.replaceAll('"', '""') + '"';
+    }).join(",");
+  }
+  function prepareCsv(report, demo) {
+    const priorities = {high:"高", medium:"中", low:"低"};
+    const scopes = {entry:"入口診断", full:"詳細診断"};
+    const date = new Date(report.checkedAt);
+    const timestamp = report.checkedAt && Number.isFinite(date.getTime()) ? date.toISOString() : "";
+    const metadata = [report.requestedUrl || report.url, report.url, timestamp, demo ? "サンプル" : "実測",
+      scopes[report.scope], report.score, report.grade, report.pageFailure?.message];
+    const rows = [csvRow(["項目番号","分類","項目名","判定","重要度","判定根拠","対策",
+      "入力URL","診断対象URL","診断日時（UTC）","診断種別","診断範囲","総合スコア","総合評価","取得エラー"])];
+    for (const check of report.checks) {
+      rows.push(csvRow([check.number, check.category, check.title, statusNames[check.status],
+        priorities[check.priority], check.evidence, check.advice, ...metadata]));
+    }
+    const csv = new Blob(["\uFEFF", rows.join("\r\n"), "\r\n"], {type:"text/csv;charset=utf-8"});
+    let host = "";
+    try { host = new URL(report.url).hostname.replace(/[^a-z0-9.-]/gi, "_").slice(0, 100); } catch { /* Optional filename component. */ }
+    const stamp = timestamp.replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+    csvLink.download = ["site-signal", demo ? "sample" : "report", host, stamp].filter(Boolean).join("-") + ".csv";
+    csvLink.href = URL.createObjectURL(csv);
   }
   function buildSummary(report) {
     const header = dom("section", "report-hero");
@@ -313,6 +342,7 @@
     find("report-body").replaceChildren(buildPriorities(report, details.openCheck), buildSummary(report), note, details.section);
     find("result-title").textContent = demo ? "サンプル診断結果" : "診断結果";
     document.title = (demo ? "サンプル診断結果" : "診断結果") + " | Site Signal";
+    prepareCsv(report, demo);
     results.hidden = false;
     find("result-title").focus({ preventScroll: true });
     results.scrollIntoView({ block: "start" });
@@ -321,6 +351,10 @@
     if (busy) return;
     clearError();
     results.hidden = true;
+    if (csvLink.hasAttribute("href")) {
+      URL.revokeObjectURL(csvLink.href);
+      csvLink.removeAttribute("href");
+    }
     document.title = "Site Signal | Webサイトのセキュリティ設定診断";
     setBusy(true, demo);
     let report;

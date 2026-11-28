@@ -46,7 +46,13 @@
       </figure>
     </section>
     <section id="results" class="results" aria-labelledby="result-title" hidden>
-      <div class="section-heading"><div class="result-heading"><h2 id="result-title" tabindex="-1">診断結果</h2><p id="result-target" class="result-target"></p></div><button type="button" id="print" class="outline">印刷・PDF保存</button></div>
+      <div class="section-heading result-toolbar">
+        <div class="result-heading"><h2 id="result-title" tabindex="-1">診断結果</h2><p id="result-target" class="result-target"></p></div>
+        <div class="result-actions">
+          <a id="export-csv" class="outline" download>CSV出力（全127項目）</a>
+          <button type="button" id="print" class="outline">印刷・PDF保存</button>
+        </div>
+      </div>
       <div id="report-body"></div>
     </section>
     <section id="scope" class="scope" aria-labelledby="scope-title">
