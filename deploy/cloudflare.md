@@ -1,6 +1,29 @@
 # Cloudflareで診断画面を公開する
 
-Cloudflare Tunnelを、n8nが動作するマシンの公開用ゲートウェイ `http://127.0.0.1:17844` に接続します。診断、採点、項目ごとの対策生成はこのマシンのn8nで実行します。マシン、診断サービス、ゲートウェイ、トンネルのすべてが稼働している間、外部から利用できます。
+Cloudflare Tunnelを、n8nが動作するマシンの公開用ゲートウェイ `http://127.0.0.1:17844` に接続します。画面とサンプルはゲートウェイが直接配信します。入力されたURLの診断・採点・項目ごとの対策にはn8nを使用します。
+
+## このMacの自動再起動と現在の公開URL
+
+[公開URLを開く.command](../公開URLを開く.command) を開くと、現在のQuick Tunnelに接続できます。共有するURLはブラウザのアドレス欄、または `.runtime/cloudflare/public-url.txt` から取得できます。トンネルの作り直し時にはCloudflareが新しいホスト名を発行するため、以前共有した相手には新しいURLを案内します。[Quick Tunnelの仕様](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+
+macOSのログイン時に公開・診断サービスを起動するには、このプロジェクトの `.runtime/cloudflare/cloudflared` にmacOS用の実行ファイルを配置し、Node.js 24以降とn8nのパスを指定します。[cloudflaredの入手先](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/)
+
+```sh
+python3 scripts/install-public-agents.py --node /absolute/path/to/node --n8n /absolute/path/to/n8n
+```
+
+公開サービスのプロセスが終了すると、ユーザーのlaunchdが再起動します。診断サービスが停止した場合も、起動処理を60秒間隔で開始します。ログインしたMacがネットワークに接続され、プロジェクトのドライブがマウントされている必要があります。n8nの準備が終わるまでは、サンプルの閲覧・CSV出力を利用できます。`/health` がHTTP 200を返すと、入力URLの診断を利用できます。
+
+プロジェクトを外付けドライブに置くと、初回の自動起動時にmacOSが「node」のリムーバブルボリュームへのアクセスを確認することがあります。自動起動ジョブの出力は `~/Library/Logs/SiteSignal/` にあります。
+
+自動起動を停止する場合は次を実行します。再度有効にするときは各ラベルを `launchctl enable` で有効にし、上の導入コマンドを再実行してください。
+
+```sh
+launchctl disable "gui/$(id -u)/jp.sitesignal.publication"
+launchctl disable "gui/$(id -u)/jp.sitesignal.diagnostics"
+launchctl bootout "gui/$(id -u)/jp.sitesignal.publication"
+launchctl bootout "gui/$(id -u)/jp.sitesignal.diagnostics"
+```
 
 ## 固定ドメインでの公開
 

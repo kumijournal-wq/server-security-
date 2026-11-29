@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import test from 'node:test';
 import { createPublicHandler } from '../scripts/cloudflare-gateway.mjs';
@@ -40,6 +41,9 @@ test('public host, paths, and POST origin are checked before any upstream reques
     ['/api/entry', 'POST', {}, 404], ['/webhook', 'POST', {}, 404],
     ['/rest/settings', 'GET', {}, 404], ['/observe', 'POST', {}, 404],
     ['/app.js?next=admin', 'GET', {}, 404], ['/api/check', 'GET', {}, 404],
+    ['/?utm_source=share', 'POST', {}, 404], ['/api/sample?x=1', 'POST', {}, 404],
+    ['/health?x=1', 'GET', {}, 404], ['/README.md', 'GET', {}, 404],
+    ['//index.html?utm_source=share', 'GET', {}, 404], ['/?x=1', 'HEAD', { host: 'other.site.jp' }, 403],
     ['/health', 'TRACE', {}, 404], ['/api/check', 'POST', { 'content-type': 'text/plain' }, 415],
   ]) assert.equal((await call(handle, path, { method, headers })).status, expected);
   assert.equal((await call(handle, '/api/check', { body: 'x'.repeat(4097) })).status, 413);
@@ -81,8 +85,35 @@ test('health and diagnosis fail closed on a different backend release or offline
     const report = await call(handle, '/api/check', { body: JSON.stringify({ url: 'https://sample.org/' }) });
     assert.equal(report.status, 503);
     assert.doesNotMatch(report.text, /private transport/);
+    assert.equal((await call(handle, '/api/sample')).status, 503);
   }
   assert.ok(requests.every(url => url === upstream + '/health'));
+});
+
+test('public assets and shared homepage links work without an upstream, including HEAD', async () => {
+  let calls = 0;
+  const { handle } = running({ fetchLocal: async () => { calls++; throw Error('offline'); } });
+  for (const [path, name, type] of [
+    ['/', 'index.html', 'text/html'], ['/index.html', 'index.html', 'text/html'],
+    ['/?utm_source=share', 'index.html', 'text/html'], ['/index.html?from=chat', 'index.html', 'text/html'],
+    ['/app.js', 'app.js', 'text/javascript'], ['/style.css', 'style.css', 'text/css'],
+    ['/sample.json', 'sample.json', 'application/json'], ['/sample-data.js', 'sample-data.js', 'text/javascript'],
+  ]) {
+    const expected = await readFile(new URL('../public/' + name, import.meta.url));
+    const get = await call(handle, path, { method: 'GET' });
+    assert.equal(get.status, 200);
+    assert.equal(get.text, expected.toString());
+    assert.equal(get.headers['Content-Type'], type + '; charset=utf-8');
+    assert.equal(get.headers['Content-Length'], expected.byteLength);
+    assert.equal(get.headers['Strict-Transport-Security'], 'max-age=86400');
+    assert.equal(get.headers['X-Content-Type-Options'], 'nosniff');
+    assert.match(get.headers['Content-Security-Policy'], /frame-ancestors 'none'/);
+    const head = await call(handle, path, { method: 'HEAD' });
+    assert.equal(head.status, 200);
+    assert.deepEqual(head.headers, get.headers);
+    assert.equal(head.text, undefined);
+  }
+  assert.equal(calls, 0);
 });
 
 test('public rate window limits the same visitor, then recovers; static assets consume no quota', async () => {

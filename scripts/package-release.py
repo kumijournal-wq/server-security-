@@ -43,7 +43,8 @@ def sample_report(report):
 
 def source_paths():
     paths = {Path(name) for name in (
-        ".gitignore", "README.md", "起動.command", "deploy/cloudflare.md", "scripts/package-release.py", "public/sample.json",
+        ".gitignore", "README.md", "起動.command", "公開URLを開く.command", "deploy/cloudflare.md",
+        "scripts/package-release.py", "scripts/install-public-agents.py", "public/sample.json",
         "配布/21項目の見直し.md", "配布/25項目の見直し.md", "配布/サンプル診断レポート.md",
     )}
     for pattern in (

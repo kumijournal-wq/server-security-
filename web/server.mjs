@@ -15,8 +15,37 @@ export const WORKFLOW_ID = 'SiteSignalReview21';
 export const WEBHOOK_PATH = 'site-check-review-21';
 export const WEBHOOK = 'http://127.0.0.1:17841/webhook/'+WEBHOOK_PATH;
 
+export const responseHeaders = Object.freeze({
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+});
+
+export async function serveStatic(req, res, headers = responseHeaders) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+  // Shared links may carry tracking parameters. All other routes require an exact match.
+  const path = req.url.startsWith('/?') || req.url.startsWith('/index.html?') ? '/' : req.url;
+  const asset = assets.get(path);
+  if (!asset) return false;
+  const [name, type] = asset;
+  let data;
+  try {
+    data = await readFile(new URL(name, root));
+  } catch {
+    const error = JSON.stringify({ ok: false, error: { code: 'NOT_FOUND', message: 'ファイルが見つかりません。' } });
+    res.writeHead(404, { ...headers, 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(req.method === 'HEAD' ? undefined : error);
+    return true;
+  }
+  res.writeHead(200, { ...headers, 'Content-Type': type, 'Content-Length': data.byteLength });
+  res.end(req.method === 'HEAD' ? undefined : data);
+  return true;
+}
+
 function send(res, status, data, type='application/json; charset=utf-8') {
-  res.writeHead(status, {'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"});
+  res.writeHead(status, {...responseHeaders,'Content-Type':type});
   res.end(typeof data === 'string' || Buffer.isBuffer(data) ? data : JSON.stringify(data));
 }
 function fail(res, status, code, message) { send(res,status,{ok:false,error:{code,message}}); }
@@ -37,14 +66,10 @@ export function createGateway({port=WEB_PORT, callWebhook=fetch, isReady=()=>tru
   let pending=0;
   return createServer({requestTimeout:15000,headersTimeout:10000}, async (req,res) => {
     if (!hosts.has(req.headers.host)) return fail(res,403,'HOST','ローカルの診断画面から開いてください。');
+    if (await serveStatic(req,res)) return;
     const ready=isReady();
     if (req.method==='GET' && req.url==='/health') return send(res,ready?200:503,{app:'n8n-site-check',edition:127,mode:'url-only',workflowId:WORKFLOW_ID,ready});
     if (!ready) return fail(res,503,'STARTING','n8nを準備しています。起動ファイルに診断画面のURLが表示されてから開いてください。');
-    if (req.method==='GET' && assets.has(req.url)) {
-      const [name,type]=assets.get(req.url);
-      try { return send(res,200,await readFile(new URL(name,root)),type); }
-      catch { return fail(res,404,'NOT_FOUND','ファイルが見つかりません。'); }
-    }
     if (req.method!=='POST' || !['/api/check','/api/sample','/api/entry'].includes(req.url)) return fail(res,404,'NOT_FOUND','ページが見つかりません。');
     if (req.headers.origin && req.headers.origin!=='http://'+req.headers.host) return fail(res,403,'ORIGIN','同じ診断画面から実行してください。');
     if (req.headers['content-type']?.split(';')[0].trim().toLowerCase()!=='application/json') return fail(res,415,'CONTENT_TYPE','JSON形式で送信してください。');

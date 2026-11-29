@@ -15,7 +15,10 @@ async function send(server, path, { method = 'POST', body = '{}', headers = {} }
   const captured = {};
   const res = {
     writeHead(status, fields) { Object.assign(captured, { status, headers: fields }); },
-    end(payload) { captured.body = JSON.parse(payload); },
+    end(payload) {
+      const text = payload?.toString();
+      captured.body = text && captured.headers['Content-Type'].startsWith('application/json') ? JSON.parse(text) : text;
+    },
   };
   await server.listeners('request')[0](req, res);
   return captured;
@@ -28,7 +31,7 @@ test('health distinguishes startup and readiness while startup calls never reach
   let health = await send(server, '/health', { method: 'GET' });
   assert.equal(health.status, 503);
   assert.deepEqual(health.body, { app: 'n8n-site-check', edition: 127, mode:'url-only', workflowId:'SiteSignalReview21', ready: false });
-  for (const [path, method] of [['/','GET'], ['/api/sample','POST'], ['/api/check','POST']]) {
+  for (const [path, method] of [['/api/sample','POST'], ['/api/check','POST']]) {
     const res = await send(server, path, { method });
     assert.equal(res.status, 503);
     assert.equal(res.body.error.code, 'STARTING');
@@ -39,6 +42,21 @@ test('health distinguishes startup and readiness while startup calls never reach
   assert.equal(health.body.ready, true);
   assert.equal(health.headers['Cache-Control'], 'no-store');
   assert.equal(calls, 0);
+});
+
+test('the local homepage and offline sample can load while n8n starts', async () => {
+  const server = createGateway({ isReady: () => false });
+  const page = await send(server, '/?utm_source=share', { method: 'GET' });
+  assert.equal(page.status, 200);
+  assert.match(page.body, /CSV出力（全127項目）/);
+  const head = await send(server, '/index.html?from=chat', { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.deepEqual(head.headers, page.headers);
+  assert.equal(head.body, undefined);
+  const sample = await send(server, '/sample.json', { method: 'GET' });
+  assert.equal(sample.status, 200);
+  assert.equal(sample.body.report.checks.length, 127);
+  assert.equal((await send(server, '/', { method: 'GET', headers: { host: 'other.site.jp' } })).status, 403);
 });
 
 test('rejects unrecognized Host and cross-origin API requests before forwarding', async () => {
