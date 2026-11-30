@@ -1,0 +1,60 @@
+name: Linux container smoke test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/container-smoke.yml
+      - .dockerignore
+      - Dockerfile
+      - render.yaml
+      - collector/**
+      - public/**
+      - web/**
+      - workflows/site-check.json
+      - scripts/cloudflare-gateway.mjs
+      - scripts/start.mjs
+      - scripts/verify-container*
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-container-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build the Linux image with its bundled n8n
+        run: docker build --platform linux/amd64 --tag site-signal:smoke .
+      - name: Prepare browser automation for the runner's installed Google Chrome
+        run: |
+          python3 -m venv "$RUNNER_TEMP/site-signal-browser"
+          "$RUNNER_TEMP/site-signal-browser/bin/pip" install --disable-pip-version-check playwright==1.56.0
+      - name: Start a clean container with 512 MiB, no swap and 0.1 CPU
+        run: |
+          docker run --detach --name site-signal --platform linux/amd64 \
+            --cpus 0.1 --memory 512m --memory-swap 512m \
+            --publish 127.0.0.1:18080:8080 \
+            --env SITE_CHECK_PUBLIC_ORIGIN=https://site-signal-ci.example \
+            site-signal:smoke
+      - name: Verify the anonymous page and both live n8n webhooks
+        run: '"$RUNNER_TEMP/site-signal-browser/bin/python" scripts/verify-container.py'
+      - name: Report container resource counters
+        if: always()
+        run: |
+          if docker inspect site-signal >/dev/null 2>&1; then
+            docker inspect --format '{{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} memory={{.HostConfig.Memory}} swapTotal={{.HostConfig.MemorySwap}} nanoCpus={{.HostConfig.NanoCpus}}' site-signal
+            docker exec site-signal sh -c 'cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events' || true
+          fi
+      - name: Show application diagnostics on failure
+        if: failure()
+        run: docker logs --tail 120 site-signal

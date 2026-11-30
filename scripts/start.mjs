@@ -1,17 +1,20 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { createServer } from 'node:net';
+import { createServer as createPortProbe } from 'node:net';
+import { createServer as createHttpServer } from 'node:http';
 import { constants } from 'node:fs';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createGateway, WEB_PORT, WEBHOOK, WORKFLOW_ID } from '../web/server.mjs';
+import { createPublicHandler, hostedGatewayConfig } from './cloudflare-gateway.mjs';
 
 const base=fileURLToPath(new URL('../',import.meta.url));
 const runtime=join(base,'.runtime');
 const portal='http://127.0.0.1:'+WEB_PORT;
 const children=new Set();
-let gateway, ready=false, stopping=false;
+const shutdown=new AbortController();
+let gateway, publicGateway, ready=false, stopping=false;
 function openPage() {
   if (process.argv.includes('--open') && process.platform==='darwin') spawnSync('open',[portal],{stdio:'ignore'});
 }
@@ -23,7 +26,7 @@ async function currentPortal() {
   } catch { return null; }
 }
 async function assertPort(port) {
-  const probe=createServer();
+  const probe=createPortProbe();
   await new Promise((resolve,reject)=>probe.once('error',err=>reject(Error(err.code==='EADDRINUSE' ? 'ポート '+port+' は使用中です。' : 'ポート '+port+' でローカル接続を開始できません ('+err.code+')。'))).listen(port,'127.0.0.1',()=>probe.close(resolve)));
 }
 async function findCli() {
@@ -36,7 +39,11 @@ async function findCli() {
 function stop(code) {
   if (stopping) return;
   stopping=true;
-  gateway?.close();
+  shutdown.abort();
+  for (const server of [publicGateway,gateway]) {
+    server?.close();
+    server?.closeAllConnections();
+  }
   for (const child of children) child.kill('SIGTERM');
   process.exitCode=code;
   if (children.size) setTimeout(()=>{for (const child of children) child.kill('SIGKILL');},7000).unref();
@@ -47,7 +54,7 @@ function launch(args,env,service=false) {
   const child=spawn(process.execPath,args,{cwd:base,env,stdio:'inherit'});
   children.add(child);
   return new Promise((resolve,reject)=>{
-    child.once('error',reject);
+    child.once('error',error=>{children.delete(child);reject(error);});
     child.once('exit',(code,signal)=>{
       children.delete(child);
       if (service && !stopping) reject(Error('サービスが終了しました ('+(code??signal)+')。'));
@@ -58,7 +65,10 @@ function launch(args,env,service=false) {
 }
 const onError=error=>{if (!stopping) {console.error(error.message);stop(1);}};
 async function main() {
-  const current=await currentPortal();
+  const hosted=process.argv.includes('--public') ? hostedGatewayConfig(process.env) : null;
+  // A hosted instance must own its backend. The Mac launcher may reopen an existing one.
+  const current=hosted ? null : await currentPortal();
+  if (stopping) return;
   if (current) {
     if (current.ready) {
       if (current.workflowId!==WORKFLOW_ID) throw Error('旧版が動作しています。旧版のターミナルでControl+Cを押し、URL自動診断版を起動してください。');
@@ -69,10 +79,17 @@ async function main() {
   }
   if (+process.versions.node.split('.')[0]<24) throw Error('Node.js 24 以上で起動してください。');
   const cli=await findCli();
+  if (stopping) return;
   // Own the UI port before touching the private database. Another launch cannot import concurrently.
   gateway=createGateway({isReady:()=>ready});
   await new Promise((resolve,reject)=>gateway.once('error',reject).listen(WEB_PORT,'127.0.0.1',resolve));
   await Promise.all([17841,17842,17843].map(assertPort));
+  if (stopping) return;
+  if (hosted) {
+    const handler=createPublicHandler({...hosted,directHosting:true});
+    publicGateway=createHttpServer({requestTimeout:15000,headersTimeout:10000},handler);
+    await new Promise((resolve,reject)=>publicGateway.once('error',reject).listen(hosted.port,'0.0.0.0',resolve));
+  }
   await mkdir(runtime,{recursive:true,mode:0o700});
   const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!(/^(N8N_|DB_|EXECUTIONS_|QUEUE_|WEBHOOK_URL$|NODE_OPTIONS$|NODE_PATH$)/).test(key)));
   Object.assign(env,{
@@ -88,6 +105,7 @@ async function main() {
   const stamp=join(runtime,'installed-workflow.txt');
   let installed=false;
   try {installed=(await readFile(stamp,'utf8')).trim()===WORKFLOW_ID;} catch {}
+  if (stopping) return;
   if (!installed) {
     console.log('専用のn8nに診断ワークフローを登録しています。');
     await launch([cli,'import:workflow','--input='+join(base,'workflows/site-check.json')],env);
@@ -103,14 +121,14 @@ async function main() {
   const deadline=Date.now()+600000;
   while (Date.now()<deadline && !stopping) {
     try {
-      const res=await fetch('http://127.0.0.1:17841/healthz/readiness',{signal:AbortSignal.timeout(700)});
+      const res=await fetch('http://127.0.0.1:17841/healthz/readiness',{signal:AbortSignal.any([shutdown.signal,AbortSignal.timeout(700)])});
       if (res.ok) {
-        const sample=await fetch(WEBHOOK,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'sample'}),signal:AbortSignal.timeout(65000)});
+        const sample=await fetch(WEBHOOK,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'sample'}),signal:AbortSignal.any([shutdown.signal,AbortSignal.timeout(65000)])});
         const data=await sample.json();
         if (!sample.ok || !data.ok || data.report?.checks?.length!==127 || data.report?.revision!==5) {await sleep(2000);continue;}
         if (stopping) return;
         ready=true;
-        console.log('\n診断画面 '+portal+'   |   終了 Ctrl+C\n');
+        console.log(hosted ? '公開診断画面 '+hosted.publicOrigin : '\n診断画面 '+portal+'   |   終了 Ctrl+C\n');
         openPage();
         return;
       }

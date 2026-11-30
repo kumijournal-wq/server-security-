@@ -21,6 +21,21 @@ function parsePublicOrigin(value) {
   return url;
 }
 
+// Public origins are deployment settings. A request cannot introduce another origin.
+export function hostedGatewayConfig(env) {
+  const configured = env.SITE_CHECK_PUBLIC_ORIGIN || env.RENDER_EXTERNAL_URL;
+  const url = parsePublicOrigin(configured);
+  if (!env.SITE_CHECK_PUBLIC_ORIGIN && !/^[a-z0-9-]+\.onrender\.com$/.test(url.hostname)) {
+    throw Error('Renderの公開URLを確認してください。');
+  }
+  const value = env.PORT ?? '8080';
+  const port = Number(value);
+  if (!/^\d+$/.test(value) || port < 1 || port > 65535 || (port >= WEB_PORT && port <= WEB_PORT + 3)) {
+    throw Error('PORTには内部サービスと異なる有効なTCPポートを指定してください。');
+  }
+  return {publicOrigin:url.origin, approvedTargets:env.SITE_CHECK_PUBLIC_TARGETS || '', port};
+}
+
 function validHost(name) {
   return name.length <= 253 && !isIP(name) && name.includes('.') &&
     name.split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label));
@@ -63,7 +78,7 @@ async function readBody(req) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-export function createPublicHandler({ publicOrigin, approvedTargets = '', fetchLocal = fetch, now = Date.now }) {
+export function createPublicHandler({ publicOrigin, approvedTargets = '', directHosting = false, fetchLocal = fetch, now = Date.now }) {
   const origin = parsePublicOrigin(publicOrigin);
   const hosts = parseApprovedHosts(approvedTargets, origin);
   const windowMs = 60_000;
@@ -77,7 +92,9 @@ export function createPublicHandler({ publicOrigin, approvedTargets = '', fetchL
       used = 0;
       quota.clear();
     }
-    const ip = req.headers['cf-connecting-ip'];
+    // Only the loopback Cloudflare tunnel supplies a trusted client header. Directly published
+    // instances group by TCP peer, so a client behind a shared proxy may share its allowance.
+    const ip = directHosting ? req.socket?.remoteAddress : req.headers['cf-connecting-ip'];
     const key = typeof ip === 'string' && isIP(ip) ? ip : 'unknown';
     const count = quota.get(key) || 0;
     if (pending >= 3 || used >= 24 || count >= 8) return false;

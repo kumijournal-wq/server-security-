@@ -1,0 +1,129 @@
+"""Verify the unprivileged container on the standard Linux runner, through its public port."""
+
+import codecs
+import csv
+import hashlib
+import io
+import json
+import shutil
+import subprocess
+import time
+from http.client import HTTPConnection
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from playwright.sync_api import sync_playwright
+
+
+HOST = "site-signal-ci.example"
+ORIGIN = "https://" + HOST
+TARGET = "https://example.com/"
+PUBLIC_DIR = Path(__file__).resolve().parent.parent / "public"
+STATUS = {"pass": "良好", "warn": "要確認", "fail": "要改善", "na": "対象外", "unknown": "判定不能"}
+PRIORITY = {"high": "高", "medium": "中", "low": "低"}
+
+
+def request(path, method="GET", body=None, headers=None):
+    conn = HTTPConnection("127.0.0.1", 18080, timeout=48)
+    try:
+        conn.request(method, path, body=body, headers={"Host": HOST, **(headers or {})})
+        response = conn.getresponse()
+        return response.status, dict(response.getheaders()), response.read()
+    finally:
+        conn.close()
+
+
+def wait_for_ready():
+    started = time.monotonic()
+    page_loaded = False
+    while time.monotonic() - started < 22 * 60:
+        state = subprocess.check_output(["docker", "inspect", "--format", "{{.State.Status}}", "site-signal"], text=True).strip()
+        if state != "running":
+            raise RuntimeError(f"Container stopped during initialization ({state})")
+        try:
+            if not page_loaded:
+                status, _, body = request("/?utm_source=smoke")
+                if status == 200:
+                    assert body == (PUBLIC_DIR / "index.html").read_bytes()
+                    page_loaded = True
+                    print(f"Public page ready after {time.monotonic() - started:.1f}s", flush=True)
+            status, _, body = request("/health")
+            if status == 200:
+                assert json.loads(body)["ready"] is True and page_loaded
+                print(f"n8n ready from a clean writable layer after {time.monotonic() - started:.1f}s", flush=True)
+                return
+            assert status == 503
+        except (ConnectionError, TimeoutError):
+            pass
+        time.sleep(3)
+    raise TimeoutError("The real n8n workflow did not become ready in 22 minutes")
+
+
+def check_csv(data, report):
+    assert data.startswith(codecs.BOM_UTF8) and data.endswith(b"\r\n")
+    rows = list(csv.DictReader(io.StringIO(data.decode("utf-8-sig"), newline=""), strict=True))
+    checks = report["checks"]
+    assert len(rows) == len(checks) == 127 and len(rows[0]) == 15
+    output = io.StringIO(newline="")
+    writer = csv.writer(output, quoting=csv.QUOTE_ALL)
+    for index, (row, check) in enumerate(zip(rows, checks), 1):
+        expected = {
+            "項目番号": str(index), "分類": check["category"], "項目名": check["title"],
+            "判定": STATUS[check["status"]], "重要度": PRIORITY[check["priority"]],
+            "判定根拠": check["evidence"], "対策": check["advice"], "入力URL": TARGET,
+            "診断対象URL": report["url"], "診断日時（UTC）": report["checkedAt"], "診断種別": "実測",
+            "診断範囲": "入口診断", "総合スコア": str(report["score"]), "総合評価": report["grade"], "取得エラー": "",
+        }
+        assert check["number"] == index and check["evidence"] and check["advice"]
+        assert row == expected, f"Downloaded CSV differs from the live report at No.{index}"
+        if index == 1:
+            writer.writerow(expected.keys())
+        writer.writerow(expected.values())
+    assert data == codecs.BOM_UTF8 + output.getvalue().encode(), "CSV encoding, quoting or line endings differ"
+
+
+def live_browser_report():
+    def forward(route):
+        # The hosted edge supplies the public Host when forwarding to this HTTP port.
+        # Forward the browser's requests to the real container without exposing a CI listener.
+        url = urlsplit(route.request.url)
+        assert url.scheme == "https" and url.netloc == HOST
+        path = url.path + ("?" + url.query if url.query else "")
+        headers = {k: v for k, v in route.request.headers.items() if k in ("content-type", "origin")}
+        status, response_headers, body = request(path, route.request.method, route.request.post_data_buffer, headers)
+        public_headers = {k: v for k, v in response_headers.items() if k.lower() not in ("connection", "keep-alive", "transfer-encoding")}
+        route.fulfill(status=status, headers=public_headers, body=body)
+
+    with sync_playwright() as engine:
+        chrome = shutil.which("google-chrome")
+        if not chrome:
+            raise RuntimeError("The standard Ubuntu runner must provide Google Chrome")
+        browser = engine.chromium.launch(executable_path=chrome)
+        page = browser.new_page(viewport={"width": 390, "height": 844}, accept_downloads=True)
+        page.set_default_timeout(65_000)
+        page.route(ORIGIN + "/**", forward)
+        page.goto(ORIGIN + "/")
+        page.locator("#target").fill(TARGET)
+        with page.expect_response(lambda res: res.url == ORIGIN + "/api/check") as response:
+            page.locator("#run").click()
+        assert response.value.status == 200
+        result = response.value.json()
+        report = result["report"]
+        assert result["ok"] and report["requestedUrl"] == TARGET and report["scope"] == "entry"
+        assert report["pageFailure"] is None and report["pagesObserved"] >= 1 and report["score"] is not None
+        assert len({row["advice"] for row in report["checks"]}) == 127
+        with page.expect_download() as download:
+            page.locator("#export-csv").click()
+        assert download.value.suggested_filename.endswith(".csv")
+        data = download.value.path().read_bytes()
+        check_csv(data, report)
+        print(f"Real HTTPS diagnosis and CSV: 127 rows, {len(data)} bytes, SHA256 {hashlib.sha256(data).hexdigest()}", flush=True)
+        browser.close()
+
+
+if __name__ == "__main__":
+    wait_for_ready()
+    status, _, body = request("/api/sample", "POST", b"{}", {"Content-Type": "application/json", "Origin": ORIGIN})
+    assert status == 200 and json.loads(body) == json.loads((PUBLIC_DIR / "sample.json").read_bytes())
+    print("Real n8n sample equals all 127 published checks", flush=True)
+    live_browser_report()

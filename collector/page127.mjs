@@ -14,7 +14,11 @@ function loadParser(name) {
   for (const cli of candidates.filter(Boolean)) {
     try {
       const n8n = createRequire(realpathSync(cli));
-      if (name === 'acorn') return n8n('acorn').parse;
+      if (name === 'acorn') {
+        try { return n8n('acorn').parse; } catch { /* The Docker image uses a pnpm layout. */ }
+        const nodes = createRequire(n8n.resolve('n8n-nodes-base'));
+        return nodes('acorn').parse;
+      }
       const nodes = createRequire(n8n.resolve('n8n-nodes-base'));
       const cheerio = createRequire(nodes.resolve('cheerio'));
       return cheerio(name).parse;

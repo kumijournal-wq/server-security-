@@ -1,0 +1,14 @@
+**
+!Dockerfile
+!.dockerignore
+!collector/*.mjs
+!public/index.html
+!public/style.css
+!public/app.js
+!public/sample-data.js
+!public/sample.json
+!scripts/start.mjs
+!scripts/cloudflare-gateway.mjs
+!scripts/verify-container-parsers.mjs
+!web/server.mjs
+!workflows/site-check.json

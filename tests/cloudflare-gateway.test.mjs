@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import test from 'node:test';
-import { createPublicHandler } from '../scripts/cloudflare-gateway.mjs';
+import { createPublicHandler, hostedGatewayConfig } from '../scripts/cloudflare-gateway.mjs';
 import { WEB_PORT, WORKFLOW_ID } from '../web/server.mjs';
 
 const origin = 'https://check.site.jp';
@@ -10,6 +10,7 @@ const upstream = 'http://127.0.0.1:' + WEB_PORT;
 function call(handle, path, input = {}) {
   const req = Readable.from([Buffer.from(input.body ?? '{}')]);
   req.method = input.method ?? 'POST';
+  req.socket = input.socket;
   req.headers = { host: 'check.site.jp', 'content-type': 'application/json', ...input.headers };
   req.url = path;
   const response = {};
@@ -161,4 +162,37 @@ test('wildcards, subpaths, userinfo and IPs cannot configure public host approva
   for (const address of ['http://sample.org', 'https://sample.org/path', 'https://127.0.0.1', '', 'https://user@sample.org']) {
     assert.throws(() => running({ publicOrigin: address }));
   }
+});
+
+test('hosted mode accepts its configured HTTPS origin or the assigned Render origin and a distinct port', () => {
+  const render={RENDER_EXTERNAL_URL:'https://site-signal-ci.onrender.com',PORT:'10000'};
+  assert.deepEqual(hostedGatewayConfig(render),{publicOrigin:render.RENDER_EXTERNAL_URL,approvedTargets:'',port:10000});
+  assert.deepEqual(hostedGatewayConfig({...render,SITE_CHECK_PUBLIC_ORIGIN:origin,SITE_CHECK_PUBLIC_TARGETS:'owner.site.jp'}),
+    {publicOrigin:origin,approvedTargets:'owner.site.jp',port:10000});
+  assert.equal(hostedGatewayConfig({SITE_CHECK_PUBLIC_ORIGIN:origin}).port,8080);
+  for (const env of [{},{RENDER_EXTERNAL_URL:'https://site.other.org'},
+    {RENDER_EXTERNAL_URL:'https://site.onrender.com.other.org'},{...render,SITE_CHECK_PUBLIC_ORIGIN:'http://bad.test'}]) {
+    assert.throws(()=>hostedGatewayConfig(env));
+  }
+  for (const value of ['','0','1.1','-5','1e2','8080/foo','65536','17840','17841','17842','17843']) {
+    assert.throws(()=>hostedGatewayConfig({...render,PORT:value}));
+  }
+});
+
+test('hosted peer quotas ignore client-supplied forwarding headers and canonical health tracks readiness', async () => {
+  let ready=false, calls=0;
+  const handle=createPublicHandler({publicOrigin:origin,directHosting:true,fetchLocal:async url=>{
+    if(url===upstream+'/health') return Response.json({app:'n8n-site-check',workflowId:WORKFLOW_ID,ready});
+    calls++;return Response.json({ok:true});
+  }});
+  assert.equal((await call(handle,'/health',{method:'GET'})).status,503);
+  ready=true;
+  assert.equal((await call(handle,'/health',{method:'GET'})).status,200);
+  assert.equal((await call(handle,'/health',{method:'GET',headers:{host:'other.site.jp','x-forwarded-host':'check.site.jp'}})).status,403);
+  const post=(peer,i)=>call(handle,'/api/sample',{socket:{remoteAddress:peer},headers:{
+    'cf-connecting-ip':'192.0.2.'+i,'x-forwarded-for':'203.0.113.'+i,'forwarded':'for=203.0.113.'+i}});
+  for(let i=1;i<=8;i++) assert.equal((await post('192.0.2.200',i)).status,200);
+  assert.equal((await post('192.0.2.200',9)).status,429);
+  assert.equal((await post('192.0.2.201',9)).status,200);
+  assert.equal(calls,9);
 });

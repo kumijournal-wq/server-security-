@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: site-signal-127
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: SITE_CHECK_DNSSEC_RESOLVER
+        value: cloudflare
