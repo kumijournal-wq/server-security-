@@ -4,7 +4,7 @@ Cloudflare Tunnelを、n8nが動作するマシンの公開用ゲートウェイ
 
 ## このMacの自動再起動と現在の公開URL
 
-[公開URLを開く.command](../公開URLを開く.command) を開くと、現在のQuick Tunnelに接続できます。共有するURLはブラウザのアドレス欄、または `.runtime/cloudflare/public-url.txt` から取得できます。トンネルの作り直し時にはCloudflareが新しいホスト名を発行するため、以前共有した相手には新しいURLを案内します。[Quick Tunnelの仕様](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
+プロジェクトのフォルダーで `./公開URLを開く.command --cloudflare` を実行すると、このMacの現在のQuick Tunnelを開きます。共有するURLはブラウザのアドレス欄、または `.runtime/cloudflare/public-url.txt` から取得できます。トンネルの作り直し時にはCloudflareが新しいホスト名を発行するため、以前共有した相手には新しいURLを案内します。[Quick Tunnelの仕様](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
 
 macOSのログイン時に公開・診断サービスを起動するには、このプロジェクトの `.runtime/cloudflare/cloudflared` にmacOS用の実行ファイルを配置し、Node.js 24以降とn8nのパスを指定します。[cloudflaredの入手先](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/)
 
