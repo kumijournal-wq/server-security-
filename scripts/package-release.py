@@ -46,7 +46,7 @@ def source_paths():
         ".gitignore", ".dockerignore", "Dockerfile", "render.yaml", "README.md", "起動.command", "公開URLを開く.command", "deploy/cloudflare.md",
         "scripts/package-release.py", "scripts/install-public-agents.py", "scripts/verify-container.py",
         ".github/workflows/container-smoke.yml", "public/sample.json",
-        "配布/21項目の見直し.md", "配布/25項目の見直し.md", "配布/サンプル診断レポート.md",
+        "配布/21項目の見直し.md", "配布/25項目の見直し.md", "配布/サンプル診断レポート.md", "配布/Site-Signal-QR.png",
     )}
     for pattern in (
         "collector/*.mjs", "fixtures/*.json", "fixtures/*.mjs", "public/*.html", "public/*.js", "public/*.css",
