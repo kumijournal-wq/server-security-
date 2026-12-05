@@ -27,7 +27,7 @@
           <form id="check-form" novalidate>
             <div class="input-line">
               <div class="input-wrap"><span class="link-icon" aria-hidden="true"></span><input id="target" name="url" type="text" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="2048" placeholder="https://example.jp/" aria-describedby="target-hint" required></div>
-              <button type="submit" id="run" class="primary">診断を開始</button>
+              <button type="submit" id="run" class="primary" disabled>診断を開始</button>
             </div>
             <details class="entry-help"><summary>このURLで確認できる範囲</summary><p id="target-hint">入力ページと、そこから直接参照する同一オリジンのCSS・Webマニフェストを各1件まで確認します。公開版はDNSSECの確認にホスト名をCloudflareへ送ります。登録ドメインでは下層ページ・関連資料・公開DNSも診断します。</p></details>
           </form>
@@ -41,7 +41,7 @@
         <figcaption class="signal-foot">
           <div class="metric"><strong>127</strong><span>診断項目</span></div>
           <div class="metric"><strong>13</strong><span>分類</span></div>
-          <button type="button" id="sample" class="sample-button">サンプル結果を見る<span aria-hidden="true">↗</span></button>
+          <button type="button" id="sample" class="sample-button" disabled>サンプル結果を見る<span aria-hidden="true">↗</span></button>
         </figcaption>
       </figure>
     </section>

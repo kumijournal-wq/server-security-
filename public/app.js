@@ -396,6 +396,8 @@
   });
   sample.addEventListener("click", () => execute(true));
   input.addEventListener("input", clearError);
+  // Only accept clicks after the form can submit the URL through the diagnostic API.
+  setBusy(false);
   find("print").addEventListener("click", () => window.print());
   window.addEventListener("beforeprint", () => {
     previouslyOpen = [...results.querySelectorAll("details")].map(row => [row, row.open]);
