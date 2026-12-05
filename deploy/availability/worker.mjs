@@ -5,8 +5,7 @@ export default {
     const result = { status: null, ready: false, n8nReady: false };
     try {
       const response = await fetch("https://site-signal-127.onrender.com/health", {
-        redirect: "error",
-        cache: "no-store",
+        redirect: "manual",
         signal: AbortSignal.timeout(15000),
       });
       result.status = response.status;
