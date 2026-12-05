@@ -196,3 +196,25 @@ test('hosted peer quotas ignore client-supplied forwarding headers and canonical
   assert.equal((await post('192.0.2.201',9)).status,200);
   assert.equal(calls,9);
 });
+
+test('hosted health distinguishes shared availability from verified n8n and hides backend details',async()=>{
+  let state;
+  const fetchLocal=async()=>{
+    if (!state) throw Error('private');
+    return Response.json({app:'n8n-site-check',workflowId:WORKFLOW_ID,private:'secret',...state});
+  };
+  const hosted=createPublicHandler({publicOrigin:origin,directHosting:true,fetchLocal});
+  for (const [value,ready,n8nReady] of [
+    [null,false,false],[{ready:false,n8nReady:true},false,false],
+    [{ready:true,n8nReady:false},true,false],[{ready:true,n8nReady:true},true,true],
+    [{ready:true,n8nReady:true,workflowId:'old'},false,false]
+  ]) {
+    state=value;
+    const response=await call(hosted,'/health',{method:'GET'});
+    assert.equal(response.status,ready?200:503);
+    assert.deepEqual(JSON.parse(response.text),{ready,n8nReady,workflowId:WORKFLOW_ID});
+  }
+  state={ready:true,n8nReady:true};
+  const tunnel=createPublicHandler({publicOrigin:origin,fetchLocal});
+  assert.deepEqual(JSON.parse((await call(tunnel,'/health',{method:'GET'})).text),{ready:true,workflowId:WORKFLOW_ID});
+});

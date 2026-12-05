@@ -14,7 +14,7 @@ const runtime=join(base,'.runtime');
 const portal='http://127.0.0.1:'+WEB_PORT;
 const children=new Set();
 const shutdown=new AbortController();
-let gateway, publicGateway, ready=false, stopping=false;
+let gateway, publicGateway, collector, startup, n8nReady=false, stopping=false;
 function openPage() {
   if (process.argv.includes('--open') && process.platform==='darwin') spawnSync('open',[portal],{stdio:'ignore'});
 }
@@ -40,7 +40,7 @@ function stop(code) {
   if (stopping) return;
   stopping=true;
   shutdown.abort();
-  for (const server of [publicGateway,gateway]) {
+  for (const server of [publicGateway,gateway,collector]) {
     server?.close();
     server?.closeAllConnections();
   }
@@ -81,14 +81,29 @@ async function main() {
   const cli=await findCli();
   if (stopping) return;
   // Own the UI port before touching the private database. Another launch cannot import concurrently.
-  gateway=createGateway({isReady:()=>ready});
+  gateway=createGateway({
+    isReady:()=>!stopping && (hosted ? Boolean(collector?.listening && startup) : n8nReady),
+    hosted:hosted ? {isN8nReady:()=>n8nReady,runShared:payload=>startup.run(payload)} : null
+  });
   await new Promise((resolve,reject)=>gateway.once('error',reject).listen(WEB_PORT,'127.0.0.1',resolve));
   await Promise.all([17841,17842,17843].map(assertPort));
   if (stopping) return;
   if (hosted) {
+    // Reuse the gateway process for the collector on small hosts. Both engines
+    // use the same loopback listener, including its observation concurrency cap.
+    process.env.SITE_CHECK_N8N_BIN=cli;
+    const [{makeCollector},{prepareStartupDiagnosis}]=await Promise.all([
+      import('../collector/server.mjs'),import('./startup-diagnosis.mjs')
+    ]);
+    startup=await prepareStartupDiagnosis();
+    if (stopping) return;
+    collector=makeCollector();
+    await new Promise((resolve,reject)=>collector.once('error',reject).listen(17842,'127.0.0.1',resolve));
+    if (stopping) return;
     const handler=createPublicHandler({...hosted,directHosting:true});
     publicGateway=createHttpServer({requestTimeout:15000,headersTimeout:10000},handler);
     await new Promise((resolve,reject)=>publicGateway.once('error',reject).listen(hosted.port,'0.0.0.0',resolve));
+    console.log('共有ルールで公開診断の受付を開始しました。');
   }
   await mkdir(runtime,{recursive:true,mode:0o700});
   const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!(/^(N8N_|DB_|EXECUTIONS_|QUEUE_|WEBHOOK_URL$|NODE_OPTIONS$|NODE_PATH$)/).test(key)));
@@ -115,7 +130,7 @@ async function main() {
     await writeFile(stamp,WORKFLOW_ID+'\n',{mode:0o600});
   }
   if (stopping) return;
-  launch([join(base,'collector/server.mjs')],{...env,SITE_CHECK_N8N_BIN:cli,HOST:'127.0.0.1',PORT:'17842'},true).catch(onError);
+  if (!hosted) launch([join(base,'collector/server.mjs')],{...env,SITE_CHECK_N8N_BIN:cli,HOST:'127.0.0.1',PORT:'17842'},true).catch(onError);
   launch([cli,'start'],env,true).catch(onError);
   console.log('n8nの起動と診断ワークフローの準備を待っています。');
   const deadline=Date.now()+600000;
@@ -125,9 +140,9 @@ async function main() {
       if (res.ok) {
         const sample=await fetch(WEBHOOK,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'sample'}),signal:AbortSignal.any([shutdown.signal,AbortSignal.timeout(65000)])});
         const data=await sample.json();
-        if (!sample.ok || !data.ok || data.report?.checks?.length!==127 || data.report?.revision!==5) {await sleep(2000);continue;}
+        if (!sample.ok || !data.ok || data.report?.checks?.length!==127 || data.report?.revision!==5 || (hosted && !startup.matchesSample(data))) {await sleep(2000);continue;}
         if (stopping) return;
-        ready=true;
+        n8nReady=true;
         console.log(hosted ? '公開診断画面 '+hosted.publicOrigin : '\n診断画面 '+portal+'   |   終了 Ctrl+C\n');
         openPage();
         return;

@@ -33,30 +33,28 @@ def request(path, method="GET", body=None, headers=None):
         conn.close()
 
 
-def wait_for_ready():
-    started = time.monotonic()
-    page_loaded = False
+def wait_for_ready(started, *, n8n):
     while time.monotonic() - started < 22 * 60:
         state = subprocess.check_output(["docker", "inspect", "--format", "{{.State.Status}}", "site-signal"], text=True).strip()
         if state != "running":
             raise RuntimeError(f"Container stopped during initialization ({state})")
         try:
-            if not page_loaded:
-                status, _, body = request("/?utm_source=smoke")
-                if status == 200:
-                    assert body == (PUBLIC_DIR / "index.html").read_bytes()
-                    page_loaded = True
-                    print(f"Public page ready after {time.monotonic() - started:.1f}s", flush=True)
             status, _, body = request("/health")
             if status == 200:
-                assert json.loads(body)["ready"] is True and page_loaded
-                print(f"n8n ready from a clean writable layer after {time.monotonic() - started:.1f}s", flush=True)
-                return
-            assert status == 503
+                health = json.loads(body)
+                assert health["ready"] is True
+                if health["n8nReady"] is n8n:
+                    status, _, page = request("/?utm_source=smoke")
+                    assert status == 200 and page == (PUBLIC_DIR / "index.html").read_bytes()
+                    print(f"Diagnosis ready (n8n={n8n}) after {time.monotonic() - started:.1f}s", flush=True)
+                    return
+                assert n8n, "The container waited for n8n before accepting diagnoses"
+            else:
+                assert status == 503
         except (ConnectionError, TimeoutError):
             pass
         time.sleep(3)
-    raise TimeoutError("The real n8n workflow did not become ready in 22 minutes")
+    raise TimeoutError(f"Diagnosis readiness (n8n={n8n}) timed out")
 
 
 def check_csv(data, report):
@@ -82,7 +80,7 @@ def check_csv(data, report):
     assert data == codecs.BOM_UTF8 + output.getvalue().encode(), "CSV encoding, quoting or line endings differ"
 
 
-def live_browser_report():
+def live_browser_report(expected_engine):
     def forward(route):
         # The hosted edge supplies the public Host when forwarding to this HTTP port.
         # Forward the browser's requests to the real container without exposing a CI listener.
@@ -108,6 +106,7 @@ def live_browser_report():
             page.locator("#run").click()
         assert response.value.status == 200
         result = response.value.json()
+        assert result["engine"] == expected_engine
         report = result["report"]
         assert result["ok"] and report["requestedUrl"] == TARGET and report["scope"] == "entry"
         assert report["pageFailure"] is None and report["pagesObserved"] >= 1 and report["score"] is not None
@@ -122,8 +121,11 @@ def live_browser_report():
 
 
 if __name__ == "__main__":
-    wait_for_ready()
-    status, _, body = request("/api/sample", "POST", b"{}", {"Content-Type": "application/json", "Origin": ORIGIN})
-    assert status == 200 and json.loads(body) == json.loads((PUBLIC_DIR / "sample.json").read_bytes())
-    print("Real n8n sample equals all 127 published checks", flush=True)
-    live_browser_report()
+    started = time.monotonic()
+    sample = json.loads((PUBLIC_DIR / "sample.json").read_bytes())
+    for engine in ("shared", "n8n"):
+        wait_for_ready(started, n8n=engine == "n8n")
+        status, _, body = request("/api/sample", "POST", b"{}", {"Content-Type": "application/json", "Origin": ORIGIN})
+        assert status == 200 and json.loads(body) == {**sample, "engine": engine}
+        print(f"{engine} sample matches all 127 published checks", flush=True)
+        live_browser_report(engine)

@@ -105,9 +105,9 @@ export function createPublicHandler({ publicOrigin, approvedTargets = '', direct
 
   async function health() {
     const result = await fetchLocal(backend + '/health', { redirect: 'error', signal: AbortSignal.timeout(2500) });
-    if (!result.ok) return false;
-    const status = await result.json();
-    return status.app === 'n8n-site-check' && status.ready === true && status.workflowId === WORKFLOW_ID;
+    const status = result.ok ? await result.json() : {};
+    const ready = status.app === 'n8n-site-check' && status.ready === true && status.workflowId === WORKFLOW_ID;
+    return { ready, workflowId: WORKFLOW_ID, ...(directHosting ? { n8nReady: ready && status.n8nReady === true } : {}) };
   }
 
   return async function handle(req, res) {
@@ -145,9 +145,9 @@ export function createPublicHandler({ publicOrigin, approvedTargets = '', direct
       pending++;
     }
     try {
-      const ready = await health();
-      if (isHealth) return json(res, ready ? 200 : 503, { ready, workflowId: WORKFLOW_ID });
-      if (!ready) return fail(res, 503, 'STARTING', '診断サービスを準備しています。少し待ってから再度お試しください。');
+      const state = await health();
+      if (isHealth) return json(res, state.ready ? 200 : 503, state);
+      if (!state.ready) return fail(res, 503, 'STARTING', '診断サービスを準備しています。少し待ってから再度お試しください。');
       const result = await fetchLocal(backend + path, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
         redirect: 'error', signal: AbortSignal.timeout(38_000),
@@ -156,6 +156,7 @@ export function createPublicHandler({ publicOrigin, approvedTargets = '', direct
       res.writeHead(result.status, { ...publicHeaders, 'Content-Type': result.headers.get('content-type') || 'application/octet-stream' });
       res.end(Buffer.from(data));
     } catch {
+      if (isHealth && directHosting) return json(res, 503, { ready: false, n8nReady: false, workflowId: WORKFLOW_ID });
       fail(res, 503, 'SERVICE_UNAVAILABLE', '診断サービスに接続できません。少し待ってから再度お試しください。');
     } finally {
       if (isPost) pending--;

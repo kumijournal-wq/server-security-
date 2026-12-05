@@ -61,14 +61,14 @@ async function readJson(req) {
   return JSON.parse(Buffer.concat(parts).toString('utf8'));
 }
 
-export function createGateway({port=WEB_PORT, callWebhook=fetch, isReady=()=>true}={}) {
+export function createGateway({port=WEB_PORT, callWebhook=fetch, isReady=()=>true, hosted=null}={}) {
   const hosts = new Set(['localhost:'+port,'127.0.0.1:'+port]);
   let pending=0;
   return createServer({requestTimeout:15000,headersTimeout:10000}, async (req,res) => {
     if (!hosts.has(req.headers.host)) return fail(res,403,'HOST','ローカルの診断画面から開いてください。');
     if (await serveStatic(req,res)) return;
     const ready=isReady();
-    if (req.method==='GET' && req.url==='/health') return send(res,ready?200:503,{app:'n8n-site-check',edition:127,mode:'url-only',workflowId:WORKFLOW_ID,ready});
+    if (req.method==='GET' && req.url==='/health') return send(res,ready?200:503,{app:'n8n-site-check',edition:127,mode:'url-only',workflowId:WORKFLOW_ID,ready,...(hosted?{n8nReady:ready && hosted.isN8nReady()}:{})});
     if (!ready) return fail(res,503,'STARTING','n8nを準備しています。起動ファイルに診断画面のURLが表示されてから開いてください。');
     if (req.method!=='POST' || !['/api/check','/api/sample','/api/entry'].includes(req.url)) return fail(res,404,'NOT_FOUND','ページが見つかりません。');
     if (req.headers.origin && req.headers.origin!=='http://'+req.headers.host) return fail(res,403,'ORIGIN','同じ診断画面から実行してください。');
@@ -81,13 +81,20 @@ export function createGateway({port=WEB_PORT, callWebhook=fetch, isReady=()=>tru
     const payload=isSample ? {mode:'sample'} : {url:input.url.trim(),...(req.url==='/api/entry'?{scope:'entry'}:{})};
     if (pending>=6) return fail(res,429,'BUSY','実行中の診断が終了してからもう一度お試しください。');
     pending++;
+    // Select exactly once. A request in progress must never be repeated at handover.
+    const engine=hosted && !hosted.isN8nReady()?'shared':'n8n';
+    const respond=(status,data)=>send(res,status,hosted?{...data,engine}:data);
     try {
+      if (engine==='shared') {
+        const {status,data}=await hosted.runShared(payload);
+        return respond(status,data);
+      }
       const result=await callWebhook(WEBHOOK, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(35000)});
       const data=await result.json();
-      if (result.ok && data.ok===true && Array.isArray(data.report?.checks)) return send(res,200,data);
-      if (data.ok===false && typeof data.error?.message==='string') return send(res,result.status>=400?result.status:422,data);
+      if (result.ok && data.ok===true && Array.isArray(data.report?.checks)) return respond(200,data);
+      if (data.ok===false && typeof data.error?.message==='string') return respond(result.status>=400?result.status:422,data);
       throw Error('unexpected webhook response');
-    } catch { return fail(res,503,'WORKFLOW_UNAVAILABLE','n8nの診断ワークフローが応答しません。起動状態を確認して再度お試しください。'); }
+    } catch { return respond(503,{ok:false,error:{code:'WORKFLOW_UNAVAILABLE',message:'n8nの診断ワークフローが応答しません。起動状態を確認して再度お試しください。'}}); }
     finally { pending--; }
   });
 }

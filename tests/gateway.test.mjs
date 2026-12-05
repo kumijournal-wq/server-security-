@@ -167,3 +167,65 @@ test('older answer payloads and a forged mode cannot change the check endpoint o
   assert.equal(missing.body.error.code,'URL_REQUIRED');
   assert.equal(bodies.length,2);
 });
+
+test('hosted startup uses identical checks, pins in-flight calls and never retries across engines',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const {prepareStartupDiagnosis}=await import('../scripts/startup-diagnosis.mjs');
+  const fixture=JSON.parse(await readFile(new URL('../fixtures/sample.json',import.meta.url)));
+  const published=JSON.parse(await readFile(new URL('../public/sample.json',import.meta.url)));
+  let ready=false,n8nReady=false,release,webhooks=0;
+  const observed=[];
+  const startup=await prepareStartupDiagnosis(async(url,options)=>{
+    assert.equal(url,'http://127.0.0.1:17842/observe');
+    assert.equal(options.redirect,'error');
+    assert.deepEqual(options.headers,{'Content-Type':'application/json'});
+    observed.push(JSON.parse(options.body));
+    await new Promise(resolve=>{release=resolve;});
+    return Response.json({ok:true,snapshot:fixture,private:'never expose'});
+  });
+  assert.equal(startup.matchesSample(published),true);
+  assert.equal(startup.matchesSample({...published,report:{...published.report,score:-1}}),false);
+  const server=createGateway({isReady:()=>ready,hosted:{isN8nReady:()=>n8nReady,runShared:startup.run},
+    callWebhook:async()=>{webhooks++;if(webhooks>1) throw Error('private');return Response.json(published);}});
+  const health=()=>send(server,'/health',{method:'GET'});
+  assert.equal((await health()).status,503);
+  assert.equal((await send(server,'/api/sample')).status,503);
+  ready=true;
+  assert.equal((await health()).body.n8nReady,false);
+  assert.deepEqual((await send(server,'/api/sample')).body,{...published,engine:'shared'});
+  const url='https://sample.example/';
+  const pending=send(server,'/api/entry',{body:JSON.stringify({url,mode:'sample',scope:'full',engine:'n8n',snapshot:fixture.url})});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(observed,[{url,scope:'entry'}]);
+  n8nReady=true;
+  assert.equal((await health()).body.n8nReady,true);
+  assert.deepEqual((await send(server,'/api/sample')).body,{...published,engine:'n8n'});
+  release();
+  assert.deepEqual((await pending).body,{...published,engine:'shared'});
+  const failed=await send(server,'/api/check',{body:JSON.stringify({url})});
+  assert.equal(failed.status,503);
+  assert.equal(failed.body.engine,'n8n');
+  assert.equal(webhooks,2);
+  assert.equal(observed.length,1);
+});
+
+test('shared diagnosis strips collector internals and preserves workflow error statuses',async()=>{
+  const {prepareStartupDiagnosis}=await import('../scripts/startup-diagnosis.mjs');
+  let respond;
+  const startup=await prepareStartupDiagnosis(()=>respond());
+  const server=createGateway({hosted:{isN8nReady:()=>false,runShared:startup.run}});
+  const check=()=>send(server,'/api/check',{body:JSON.stringify({url:'https://sample.example/'})});
+  const error={code:'INVALID_URL',message:'URLを確認してください。'};
+  respond=()=>Response.json({ok:false,error:{...error,private:'secret'},snapshot:'secret'},{status:400});
+  const result=await check();
+  assert.equal(result.status,422);
+  assert.deepEqual(result.body,{ok:false,error,engine:'shared'});
+  for(const broken of [()=>Response.json({private:'secret'}),()=>{throw Error('secret');}]) {
+    respond=broken;
+    const failed=await check();
+    assert.equal(failed.status,503);
+    assert.equal(failed.body.engine,'shared');
+    assert.equal(failed.body.error.code,'COLLECTOR_UNAVAILABLE');
+    assert.doesNotMatch(JSON.stringify(failed.body),/secret/);
+  }
+});

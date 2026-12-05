@@ -10,11 +10,15 @@ on:
       - Dockerfile
       - render.yaml
       - collector/**
+      - fixtures/sample.json
       - public/**
+      - rules/**
       - web/**
       - workflows/site-check.json
       - scripts/cloudflare-gateway.mjs
+      - scripts/engine.mjs
       - scripts/start.mjs
+      - scripts/startup-diagnosis.mjs
       - scripts/verify-container*
 
 permissions:
@@ -46,7 +50,7 @@ jobs:
             --publish 127.0.0.1:18080:8080 \
             --env SITE_CHECK_PUBLIC_ORIGIN=https://site-signal-ci.example \
             site-signal:smoke
-      - name: Verify the anonymous page and both live n8n webhooks
+      - name: Verify live diagnosis and CSV before and after n8n starts
         run: '"$RUNNER_TEMP/site-signal-browser/bin/python" scripts/verify-container.py'
       - name: Report container resource counters
         if: always()

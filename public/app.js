@@ -334,10 +334,13 @@
     section.append(list);
     return section;
   }
-  function showReport(report, demo) {
+  function showReport(report, demo, engine) {
     const state = {status:"all",category:"all",query:""};
     const details=buildChecks(report.checks,state,demo ? report.revision : 0);
     const note=dom("p","review-note","採点対象は、公開情報から判定できた項目です。「判定不能」の項目を開くと、確認できなかった理由と対策を表示します。");
+    if (engine === "shared") {
+      note.prepend("n8nの起動中に、同じ127項目の判定ルールでこのURLを診断しました。");
+    }
     find("result-target").textContent = report.url;
     find("report-body").replaceChildren(buildPriorities(report, details.openCheck), buildSummary(report), note, details.section);
     find("result-title").textContent = demo ? "サンプル診断結果" : "診断結果";
@@ -358,17 +361,24 @@
     document.title = "Site Signal | Webサイトのセキュリティ設定診断";
     setBusy(true, demo);
     let report;
+    let engine;
     try {
-      report = demo ? await readSample() : validReport(await requestJson("/api/check", jsonPost({ url }), 40000));
+      if (demo) {
+        report = await readSample();
+      } else {
+        const result = await requestJson("/api/check", jsonPost({ url }), 40000);
+        engine = result.engine;
+        report = validReport(result);
+      }
     } catch (cause) {
       const message = cause instanceof ReportError ? cause.message : cause?.name === "AbortError" ?
         "診断の応答がタイムアウトしました。時間をおいてもう一度お試しください。" :
-        "診断サービスに接続できませんでした。n8nと診断サービスの起動状態を確認して、もう一度お試しください。";
+        "診断サービスに接続できませんでした。少し待ってから、もう一度「診断を開始」を押してください。";
       showError(message);
     } finally {
       setBusy(false);
     }
-    if (report) showReport(report, demo);
+    if (report) showReport(report, demo, engine);
   }
 
   form.addEventListener("submit", event => {

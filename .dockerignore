@@ -12,3 +12,7 @@
 !scripts/verify-container-parsers.mjs
 !web/server.mjs
 !workflows/site-check.json
+!fixtures/sample.json
+!rules/*.js
+!scripts/engine.mjs
+!scripts/startup-diagnosis.mjs

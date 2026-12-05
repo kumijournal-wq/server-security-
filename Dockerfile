@@ -4,6 +4,9 @@ USER root
 WORKDIR /opt/site-signal
 RUN mkdir -p .runtime && chown node:node .runtime && chmod 700 .runtime
 COPY collector/*.mjs ./collector/
+COPY fixtures/sample.json ./fixtures/
+COPY rules/*.js ./rules/
+COPY scripts/engine.mjs scripts/startup-diagnosis.mjs ./scripts/
 COPY public/ ./public/
 COPY scripts/start.mjs scripts/cloudflare-gateway.mjs scripts/verify-container-parsers.mjs ./scripts/
 COPY web/server.mjs ./web/
