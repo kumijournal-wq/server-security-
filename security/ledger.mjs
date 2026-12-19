@@ -62,7 +62,13 @@ export async function createMaintenance({directory,currentVersion,collect=collec
         data=next;
       }
       const summary=publicState(data,now());
-      console.info('Site Signal 公式情報の確認',summary.checkedAt,summary.state,review.status);
+      // Only source labels and validated counts go into the operator log.
+      const unavailable=[!feed.latestVersion && 'npm',!feed.stableVersion && 'n8n-docs',
+        feed.errors.some(e=>e.includes('GitHub')) && 'n8n-advisories',!feed.asvs && 'ASVS-release',
+        !feed.requirements && 'ASVS-requirements',!feed.recommended && 'OWASP-headers'].filter(Boolean);
+      console.info('Site Signal 公式情報の確認',summary.checkedAt,summary.state,review.status,
+        'missing='+ (unavailable.join(',')||'none'),'backup='+ (feed.backups?.join(',')||'none'),
+        'items='+catalogSummary(data.catalog).total,'ASVS='+(feed.requirements?.count??'pending'));
       return {ok:true,...summary};
     }
   };
@@ -87,6 +93,7 @@ export function renderLedger({summary,latest,complete,history,catalog,asvs}) {
     '<main class="shell maintenance"><a href="/">← Site Signal</a><h2>セキュリティ更新管理</h2>'+
     '<p>n8n が起動時と毎時15分に確認します（日本時間）。</p><h3>'+esc(label[summary.state])+'　'+date(summary.checkedAt)+'</h3>'+
     '<p>全情報を取得できた最終日時　'+date(complete?.checkedAt)+'</p><ul>'+list([...(feed?.errors||[]),...(latest?.review.messages||[])])+'</ul>'+
+    (feed?.backups?.length?'<p>公式の予備配信を使用　'+esc(feed.backups.join('、'))+'</p>':'')+
     '<h3>実測 '+info.total+'項目　基本127件 ＋ 追加'+info.added+'件</h3>'+
     '<p>推奨一覧の確認　'+date(info.checkedAt)+' ／ 版 '+esc(info.version)+'</p>'+
     '<p><a href="https://github.com/OWASP/secure-headers-project/blob/master/ci/headers_add.json">OWASP Secure Headers</a> の追加分は、次の診断から既存の応答で確認します。サイトへの自動設定は行いません。</p>'+

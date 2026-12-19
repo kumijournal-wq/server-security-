@@ -8,7 +8,7 @@ import {fetchAsvsIndex,diffAsvs} from './asvs.mjs';
 // from the external documents into the evaluator.
 export async function collectStandards({currentVersion,fetchImpl=fetch}) {
   const [feed,recommended]=await Promise.all([
-    collectUpdates({currentVersion,fetchImpl}),
+    collectUpdates({currentVersion,fetchImpl,useBackups:true}),
     fetchHeaderNames({fetchImpl}).then(validateRecommendations).catch(()=>null)
   ]);
   if (!recommended) feed.errors.push('OWASPの推奨ヘッダー一覧を確認できません。前回の診断項目を維持します。');

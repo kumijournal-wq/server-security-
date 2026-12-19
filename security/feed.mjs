@@ -4,6 +4,12 @@ const tags = 'https://registry.npmjs.org/-/package/n8n/dist-tags';
 const releases = 'https://docs.n8n.io/deploy/host-n8n/install-options/install-with-docker.md';
 const notices = 'https://api.github.com/repos/n8n-io/n8n/security-advisories?state=published&sort=published&direction=desc&per_page=10';
 const standards = 'https://api.github.com/repos/OWASP/ASVS/releases?per_page=10';
+// Independent official documents used only when the corresponding GitHub
+// release or advisory API is unavailable. Never follow document links.
+const project = 'https://raw.githubusercontent.com/OWASP/ASVS/master/README.md';
+const atom = 'https://github.com/OWASP/ASVS/releases.atom';
+const bulletins = 'https://github.com/n8n-io/n8n/security/advisories';
+const textTypes = new Map([[releases,'text/markdown'],[project,'text/plain'],[atom,'application/atom+xml'],[bulletins,'text/html']]);
 const versionPattern = /^(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}$/;
 const validVersion = value => typeof value === 'string' && versionPattern.test(value);
 const major = value => Number(value.split('.')[0]);
@@ -15,18 +21,18 @@ function compare(left, right) {
 }
 
 async function readSource(fetchImpl, url) {
-  const markdown = url === releases;
+  const textType = textTypes.get(url);
   const limit = url === tags ? 16384 : 262144;
   const response = await fetchImpl(url, {
     headers: {
       'User-Agent': 'Site-Signal-Security-Updates',
-      Accept: markdown ? 'text/markdown' : url === tags ? 'application/json' : 'application/vnd.github+json',
+      Accept: textType || (url === tags ? 'application/json' : 'application/vnd.github+json'),
     },
     credentials: 'omit', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(8000),
   });
   const type = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
   if (response.status !== 200 || response.redirected || !response.body ||
-      type !== (markdown ? 'text/markdown' : 'application/json') ||
+      type !== (textType || 'application/json') ||
       Number(response.headers.get('content-length')) > limit) {
     await response.body?.cancel();
     throw Error('Unexpected response');
@@ -40,7 +46,7 @@ async function readSource(fetchImpl, url) {
     offset += chunk.length;
   }
   const text = new TextDecoder('utf-8', {fatal: true}).decode(bytes.subarray(0, offset));
-  return markdown ? text : JSON.parse(text);
+  return textType ? text : JSON.parse(text);
 }
 
 function getRelease(tags, current) {
@@ -93,8 +99,40 @@ function getAsvs(rows) {
   return newest;
 }
 
-export async function collectUpdates({fetchImpl = fetch, currentVersion} = {}) {
-  const [npm, docs, github, owasp] = await Promise.all(
+async function backupRelease(fetchImpl) {
+  const [readme,xml]=await Promise.all([project,atom].map(url=>readSource(fetchImpl,url)));
+  const versions=[...readme.matchAll(/^## Latest Stable Version - (\d+\.\d+\.\d+)[ \t]*\r?$/gm)];
+  if (versions.length!==1 || !validVersion(versions[0][1])) return null;
+  const version=versions[0][1], tag='v'+version+'_release';
+  const url='https://github.com/OWASP/ASVS/releases/tag/'+tag;
+  const entries=xml.split('<entry>').slice(1).map(part=>part.split('</entry>')[0])
+    .filter(part=>part.includes('<id>tag:github.com,2008:Repository/25990824/'+tag+'</id>') &&
+      part.includes('<link rel="alternate" type="text/html" href="'+url+'"/>'));
+  if (entries.length!==1 || !xml.trimEnd().endsWith('</feed>')) return null;
+  const updatedAt=publication(entries[0].match(/<updated>([^<]+)<\/updated>/)?.[1]);
+  return updatedAt?{version,url,updatedAt,source:'project-and-atom'}:null;
+}
+
+async function backupNotices(fetchImpl) {
+  const html=await readSource(fetchImpl,bulletins);
+  const parts=html.split('aria-label="Published advisory"').slice(1);
+  if (parts.length!==10 || !html.trimEnd().endsWith('</html>')) return null;
+  const rows=parts.map(part=>{
+    if (!part.includes('</li>')) return null;
+    const item=part.split('</li>')[0];
+    const [,ghsa_id,summary]=item.match(/<a href="\/n8n-io\/n8n\/security\/advisories\/(GHSA-[a-z0-9-]+)"[^>]*>([^<]{1,1024})<\/a>/) || [];
+    const published_at=item.match(/\bpublished\s+<relative-time datetime="([^"]+)"/)?.[1];
+    const level=item.match(/title="Severity: (low|moderate|high|critical)"/)?.[1];
+    if (!ghsa_id || !level || !published_at || /withdrawn/i.test(item)) return null;
+    return {state:'published',ghsa_id,summary:summary.replaceAll('&amp;','&').replaceAll('&#39;',"'").replaceAll('&quot;','"'),
+      published_at,severity:level==='moderate'?'medium':level};
+  });
+  if (!rows.every(row=>row && advisory(row)) || new Set(rows.map(row=>row.ghsa_id)).size!==10) return null;
+  return rows;
+}
+
+export async function collectUpdates({fetchImpl = fetch, currentVersion, useBackups=false} = {}) {
+  const [npm, docs, primary, owasp] = await Promise.all(
     [tags, releases, notices, standards].map(url => readSource(fetchImpl, url).catch(() => null))
   );
   const errors = [];
@@ -104,7 +142,14 @@ export async function collectUpdates({fetchImpl = fetch, currentVersion} = {}) {
   if (!npm || (current && !latestVersion)) errors.push('npmで同じメジャーのn8n保守版を確認できません。');
   const stableVersion = typeof docs === 'string' ? getStable(docs) : null;
   if (!stableVersion) errors.push('n8n公式ドキュメントで安定版を確認できません。');
-  const asvs = getAsvs(owasp);
+  const release = getAsvs(owasp);
+  const [asvs,github]=await Promise.all([
+    !release && useBackups ? backupRelease(fetchImpl).catch(()=>null) : release,
+    !Array.isArray(primary) && useBackups ? backupNotices(fetchImpl).catch(()=>null) : primary
+  ]);
+  const backups=[];
+  if (asvs && !release) backups.push('ASVS');
+  if (github && !primary) backups.push('n8n-advisories');
   if (!asvs) errors.push('OWASP ASVSの正式版を確認できません。');
   const advisories = [];
   if (!Array.isArray(github)) {
@@ -123,6 +168,6 @@ export async function collectUpdates({fetchImpl = fetch, currentVersion} = {}) {
     checkedAt: new Date().toISOString(), currentVersion: current, latestVersion, stableVersion,
     updateAvailable: latestVersion ? compare(latestVersion, current) > 0 : null,
     majorUpgradeAvailable: current && stableVersion ? major(stableVersion) > major(current) : null,
-    advisories, asvs, errors,
+    advisories, asvs, errors,...(backups.length?{backups}:{}),
   };
 }

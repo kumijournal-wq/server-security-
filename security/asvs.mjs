@@ -14,13 +14,14 @@ const validVersion = v => typeof v === 'string' &&
   /^[1-9]\d{0,2}(?:\.(?:0|[1-9]\d{0,2})){2}$/.test(v) && Number(v.split('.')[0]) >= 5;
 
 function source(asvs) {
-  const {version,url,publishedAt} = asvs ?? {};
+  const {version,url} = asvs ?? {};
+  const timestamp=asvs?.source==='project-and-atom'?asvs.updatedAt:asvs?.publishedAt;
   const tag = typeof url === 'string' &&
     /^https:\/\/github\.com\/OWASP\/ASVS\/releases\/tag\/(v?(\d+\.\d+\.\d+)(?:_release)?)$/.exec(url);
-  const published = typeof publishedAt === 'string' ? Date.parse(publishedAt) : NaN;
+  const published = typeof timestamp === 'string' ? Date.parse(timestamp) : NaN;
   if (!validVersion(version) || !tag || tag[2] !== version ||
       !Number.isFinite(published) || published < firstRelease || published > Date.now() ||
-      new Date(published).toISOString().replace('.000Z','Z') !== publishedAt.replace('.000Z','Z')) {
+      new Date(published).toISOString().replace('.000Z','Z') !== timestamp.replace('.000Z','Z')) {
     throw Error('ASVSの正式版と公開日を確認できません。');
   }
   const series = version.split('.').slice(0,2).join('.');

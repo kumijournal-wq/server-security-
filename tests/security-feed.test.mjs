@@ -142,3 +142,61 @@ test('a timeout or rejected fetch does not leak network error details', async ()
   assert.equal(result.majorUpgradeAvailable,null);
   assert.doesNotMatch(JSON.stringify(result),/private/);
 });
+
+function backupFixtures({version='5.0.0',tag='v5.0.0_release',count=10,host='github.com',level='moderate'}={}) {
+  const text=(type,body)=>new Response(body,{headers:{'content-type':type}});
+  const fallback=mock({
+    'api.github.com/repos/n8n-io/n8n/security-advisories':()=>new Response('',{status:503}),
+    'api.github.com/repos/OWASP/ASVS/releases':()=>new Response('',{status:503}),
+    'raw.githubusercontent.com/OWASP/ASVS/master/README.md':()=>text('text/plain','## Latest Stable Version - '+version+'\n'),
+    'github.com/OWASP/ASVS/releases.atom':()=>text('application/atom+xml',
+      '<feed><entry><id>tag:github.com,2008:Repository/25990824/latest</id></entry>'+
+      '<entry><id>tag:github.com,2008:Repository/25990824/'+tag+'</id><updated>2025-05-30T09:35:31Z</updated>'+
+      '<link rel="alternate" type="text/html" href="https://'+host+'/OWASP/ASVS/releases/tag/'+tag+'"/></entry></feed>'),
+    'github.com/n8n-io/n8n/security/advisories':()=>text('text/html','<html><ul>'+
+      Array.from({length:count},(_,i)=>'<li><svg aria-label="Published advisory"></svg>'+
+        '<a href="/n8n-io/n8n/security/advisories/GHSA-bbbb-cccc-222'+i+'">A &amp; B</a>'+
+        ' published <relative-time datetime="2026-01-01T00:00:00Z"></relative-time><span title="Severity: '+level+'"></span></li>').join('')+
+      '</ul></html>')
+  });
+  return (url,options)=>{
+    assert.equal(options.redirect,'error');
+    assert.equal(options.credentials,'omit');
+    assert.equal(new URL(url).protocol,'https:');
+    return fallback(url,options);
+  };
+}
+
+test('fallback requires the official stable declaration and release feed to agree and only reads published notice metadata',async()=>{
+  const result=await collectUpdates({fetchImpl:backupFixtures(),currentVersion:'2.9.21',useBackups:true});
+  assert.deepEqual(result.errors,[]);
+  assert.deepEqual(result.backups,['ASVS','n8n-advisories']);
+  assert.equal(result.asvs.version,'5.0.0');
+  assert.equal(result.asvs.updatedAt,'2025-05-30T09:35:31.000Z');
+  assert.equal(result.asvs.publishedAt,undefined);
+  assert.equal(result.advisories.length,10);
+  assert.equal(result.advisories[0].severity,'medium');
+  assert.equal(result.advisories[0].title,'A & B');
+});
+
+test('mismatched versions or hosts, development tags, truncated bulletins and unknown severities stay pending',async()=>{
+  for(const change of [{version:'5.1.0'},{host:'other.example'},{tag:'latest'},{tag:'v5.0.0-pre'}]){
+    const result=await collectUpdates({fetchImpl:backupFixtures(change),currentVersion:'2.9.21',useBackups:true});
+    assert.equal(result.asvs,null);
+    assert.equal(result.errors.length,1);
+  }
+  for(const change of [{count:9},{level:'unknown'}]){
+    const result=await collectUpdates({fetchImpl:backupFixtures(change),currentVersion:'2.9.21',useBackups:true});
+    assert.deepEqual(result.advisories,[]);
+    assert.equal(result.errors.length,1);
+  }
+});
+
+test('healthy primary sources never contact backup endpoints',async()=>{
+  const calls=[];
+  const result=await collectUpdates({fetchImpl:(url,opts)=>{calls.push(url);return mock()(url,opts);},
+    currentVersion:'2.9.21',useBackups:true});
+  assert.deepEqual(result.errors,[]);
+  assert.equal(result.backups,undefined);
+  assert.equal(calls.length,4);
+});
