@@ -1,0 +1,191 @@
+{
+  "name": "Site Signal | セキュリティ更新管理",
+  "id": "SiteSignalMaintenance",
+  "versionId": "35826d74-ccde-4398-86b0-7dbb04bb1948",
+  "active": false,
+  "nodes": [
+    {
+      "id": "3122e4d8-666e-4fc6-884d-cc42264802a8",
+      "name": "6時間ごとに公式情報を確認",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "15 0,6,12,18 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "51321c82-bf2b-4665-8a50-3fad8766a288",
+      "name": "起動時の確認",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "site-signal-maintenance",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "webhookId": "51321c82-bf2b-4665-8a50-3fad8766a288"
+    },
+    {
+      "id": "06559600-9dd4-465c-834f-ecf45da7a874",
+      "name": "固定した公式情報源を取得",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:17840/internal/updates/collect",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Site-Signal",
+              "value": "maintenance-v1"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}",
+        "options": {
+          "timeout": 20000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "1f2cc416-4d86-4cca-8daf-a417622cadc0",
+      "name": "保守版と新着情報を照合",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        100
+      ],
+      "parameters": {
+        "jsCode": "function assessUpdates({feed,previous}) {\n  const known=new Set(previous?.advisories.map(row=>row.id) || []);\n  const added=feed.advisories.filter(row=>!known.has(row.id));\n  const messages=[];\n  if (feed.errors.length) messages.push('一部の公式情報を取得できませんでした。前回の正常時の情報と区別し、次回再確認します。');\n  if (feed.updateAvailable===true) messages.push('同じ系列の保守版が公開されています。更新PRのテスト結果を確認してください。');\n  if (feed.majorUpgradeAvailable===true) messages.push('新しいメジャー版があります。移行手順と拡張機能の互換性を別環境で確認してください。');\n  if (feed.asvs && previous?.asvs && previous.asvs.version!==feed.asvs.version)\n    messages.push('OWASP ASVSの版が変わりました。該当する診断項目・対策とテストを見直してください。');\n  if (added.length) messages.push((previous?'新しく確認した情報':'初回に取得した情報')+'が'+added.length+'件あります。対象バージョンと適用条件は公式情報で確認してください。');\n  const high=added.filter(item=>['high','critical'].includes(item.severity)).length;\n  return {newIds:added.map(row=>row.id),high, messages,\n    status:feed.errors.length?'partial':high?'priority':messages.length?'review':'checked'};\n}\nconst data=$input.first().json;\nreturn [{json:{id:data.id,review:assessUpdates(data)}}];"
+      }
+    },
+    {
+      "id": "2fa36236-83c7-49e8-89bf-61b81d617dcf",
+      "name": "更新台帳に記録",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:17840/internal/updates/commit",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Site-Signal",
+              "value": "maintenance-v1"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {
+          "timeout": 20000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "6時間ごとに公式情報を確認": {
+      "main": [
+        [
+          {
+            "node": "固定した公式情報源を取得",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "起動時の確認": {
+      "main": [
+        [
+          {
+            "node": "固定した公式情報源を取得",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "固定した公式情報源を取得": {
+      "main": [
+        [
+          {
+            "node": "保守版と新着情報を照合",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "保守版と新着情報を照合": {
+      "main": [
+        [
+          {
+            "node": "更新台帳に記録",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Tokyo",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "pinData": {}
+}

@@ -16,3 +16,6 @@
 !rules/*.js
 !scripts/engine.mjs
 !scripts/startup-diagnosis.mjs
+!workflows/security-maintenance.json
+!security/*.mjs
+!hardening/*.js

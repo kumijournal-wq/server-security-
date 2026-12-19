@@ -111,6 +111,23 @@ def live_browser_report(expected_engine):
         assert result["ok"] and report["requestedUrl"] == TARGET and report["scope"] == "entry"
         assert report["pageFailure"] is None and report["pagesObserved"] >= 1 and report["score"] is not None
         assert len({row["advice"] for row in report["checks"]}) == 127
+        plan = result["hardening"]
+        assert plan["version"] == 1
+        assert {row["id"] for row in plan["actions"]} == {row["number"] for row in report["checks"] if row["status"] in ("warn", "fail")}
+        page.locator(".agent-panel").wait_for(state="visible")
+        assert page.locator(".agent-task").count() == len(plan["actions"])
+        if plan["actions"]:
+            with page.expect_download() as draft:
+                page.locator(".agent-buttons a").click()
+            text = draft.value.path().read_text(encoding="utf8")
+            assert all(row["verify"] in text and row["rollback"] in text for row in plan["actions"])
+        if plan["files"]:
+            page.locator(".agent-files summary").click()
+            for file in plan["files"]:
+                with page.expect_download() as template:
+                    page.locator(".agent-files a").filter(has_text=file["name"]).click()
+                assert template.value.path().read_text(encoding="utf8") == file["content"]
+        assert page.evaluate("document.documentElement.scrollWidth") == 390
         with page.expect_download() as download:
             page.locator("#export-csv").click()
         assert download.value.suggested_filename.endswith(".csv")
@@ -128,4 +145,6 @@ if __name__ == "__main__":
         status, _, body = request("/api/sample", "POST", b"{}", {"Content-Type": "application/json", "Origin": ORIGIN})
         assert status == 200 and json.loads(body) == {**sample, "engine": engine}
         print(f"{engine} sample matches all 127 published checks", flush=True)
+        for path in ("/maintenance", "/api/maintenance", "/internal/updates/collect"):
+            assert request(path)[0] == 404
         live_browser_report(engine)

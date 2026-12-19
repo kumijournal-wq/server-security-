@@ -73,9 +73,34 @@ Site Signal は、URLからWebサイトの設定を確認するn8nベースの�
 
 公開ホストへの接続や証明書の検証に失敗した場合、または応答がHTMLでない場合は、確認できた独立の情報と未観測項目の対策を含む127項目を表示し、総合評価は算出しません。無効なURL、公開アドレスを確認できないホスト、ローカルアドレスは入力エラーとして表示します。
 
+## ホームページ強化エージェント
+
+1. 管理しているページを診断し、優先対策の下にある「ホームページ強化エージェント」を開きます。
+2. 「項目別の修正案・検証・復旧手順」から根拠、修正案、検証手順、元に戻す方法を確認します。「修正案を保存（TXT）」で要改善・要確認の全件を渡せます。判定不能は変更案から除外し、元の127項目とCSVに残します。
+3. 「配信環境別の設定案を確認する」がある場合は中身を読み、[Cloudflare Pagesの静的配信](https://developers.cloudflare.com/pages/configuration/headers/)なら `_headers`、[NGINX](https://nginx.org/en/docs/http/ngx_http_headers_module.html)なら `site-signal.nginx.conf` の一方を選びます。既存の設定に上書きせず、差分を確認してください。
+4. 反映の判断は管理者が行います。先に現行設定を保存し、テスト環境で表示・ログイン・決済・フォーム・各応答ヘッダーを確認してください。反映後に「同じURLを再診断」を押すと前回からの変化を比較できます。取得できない項目を改善として数えません。
+
+ファイルには、HTTPSトップページで未設定を確認したX-Content-Type-Options、Referrer-Policy、X-Permitted-Cross-Domain-Policiesの候補だけを出します。nosniff は項目34も良好な場合に限ります。下層ページ、取得失敗、該当なしの場合はファイルを出しません。配信元とCDNによる二重設定、NGINXでの上位設定の継承に注意してください。[OWASPのヘッダー設定ガイド](https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html)を参照できます。
+
+このエージェントはn8nのCodeノードで動くルールベースの処理です。外部AIの契約やサイトの書き込み権限は不要です。診断先、公開設定、GitHubへの自動書き込みは行いません。
+
+## セキュリティ更新管理
+
+[このMacの更新管理画面](http://127.0.0.1:17840/maintenance) はローカル版のフッター「更新管理」から開けます。n8n起動時と毎日0時15分、6時15分、12時15分、18時15分（日本時間）に次の公式情報を読み、保守版、メジャー移行候補、お知らせ、基準の改訂を照合します。
+
+- [npmのn8n配布タグ](https://registry.npmjs.org/-/package/n8n/dist-tags)と[n8n公式安定版](https://docs.n8n.io/deploy/host-n8n/install-options/install-with-docker/)
+- [n8nの公開セキュリティ情報](https://github.com/n8n-io/n8n/security/advisories)の新しい順に最大10件。現行版が対象かは各情報で確認してください。
+- [OWASP ASVSの正式リリース](https://github.com/OWASP/ASVS/releases)。基準に改訂があれば診断ルールの見直しを案内します。
+
+[更新管理ワークフロー](workflows/security-maintenance.json)は、診断と独立して動きます。利用者のURLやページ本文は上記の取得先に送りません。確認結果は専用の `.runtime/managed-service/security-updates.json` に記録します。直近120回、前回の完全取得分、直近の試行結果を分けて保存します。失敗時は一部取得失敗、7時間を超えると確認遅延を表示します。公開ゲートウェイは更新台帳と編集画面を公開しません。Mac停止中はMacの確認が停止します。Renderの無料インスタンスは起動時にあらためて取得し、再作成時にローカルの台帳を引き継ぎません。
+
+GitHubでは[Dependabot](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference)が毎日Dockerの2系更新とGitHub Actionsを確認します。更新候補は[PRとCI](https://github.com/kumijournal-wq/server-security-/pulls)で確認します。Dockerイメージは安定版とダイジェストを照合し、公開前に起動・診断・CSV・修正案のテストを通します。承認後にマージし、Renderで対象のコミットをデプロイします。問題があれば直前の稼働版に戻します。自動マージ、未検証コードの実行、診断ルール・本番への無承認反映は行いません。
+
+Macの専用インストールは `~/Library/Application Support/SiteSignal/n8n-<版>/node_modules/n8n` を用います。`.runtime/n8n-version` がある場合は選択した2系の版と実体の一致を検証してから起動します。保守更新は別ディレクトリに保守版を入れ、起動・変更内容とデータの互換性を確認してから切り替えます。旧環境のデータと他のn8nサービスは変更しません。
+
 ## n8nワークフロー
 
-[ワークフローJSON](workflows/site-check.json) は標準ノード6個で構成しています。処理の順序はWebhook受付、実測とサンプルの分岐、取得サービスまたはサンプルの読み込み、Codeノードでの127項目の判定・採点、Webhook応答です。診断専用環境の[編集画面](http://127.0.0.1:17841/)では **Site Signal | URL自動診断 127項目 v5** を開いて編集できます。初めて編集するときはローカルのオーナー登録を行い、編集後はPublishで反映します。
+[診断と強化案のワークフロー](workflows/site-check.json) には7個の標準ノードがあります。Webhook受付後、サンプルと実測を分け、127項目の判定・採点、強化案の作成を順に行ってから応答します。更新管理は5個の標準ノードで別に実行します。管理用の公開APIとエディターを無効にし、JSONとソースをGitHubで管理します。
 
 画面からの実測は `POST /api/check` に `{"url":"https://example.jp/"}` を送信します。サンプルは `POST /api/sample` に `{}` を送信します。集計済みの観測値だけをn8nの判定ノードに渡します。
 
@@ -90,7 +115,7 @@ Site Signal は、URLからWebサイトの設定を確認するn8nベースの�
 
 ## 開発環境の準備
 
-Node.js 24とセルフホストのn8nを用意し、プロジェクト直下で `node scripts/start.mjs` を実行します。確認環境はNode.js 24.22.2とn8n 2.45.6です。ビルドとテストにもn8nの依存パッケージを使用します。ターミナルで `n8n` が使える場合は、以下のようにCLIの場所を設定してください。別途インストールした場合は、その絶対パスを指定します。HTML、JavaScript、XMLの解析に使うparse5、acorn、saxesは、この環境のn8nの依存パッケージから読み込みます。専用のデータは `.runtime/` に保存します。フロントとn8n、取得サービス、タスクランナーは17840〜17843のループバックポートを使用します。Dockerやn8n Cloudを使う場合は取得サービスの配置と接続先の設定が別途必要です。
+Node.js 24とセルフホストのn8nを用意し、プロジェクト直下で `node scripts/start.mjs` を実行します。確認環境はNode.js 24.22.2とn8n 2.50.16です。ビルドとテストにもn8nの依存パッケージを使用します。ターミナルで `n8n` が使える場合は、以下のようにCLIの場所を設定してください。別途インストールした場合は、その絶対パスを指定します。HTML、JavaScript、XMLの解析に使うparse5、acorn、saxesは、この環境のn8nの依存パッケージから読み込みます。専用のデータは `.runtime/` に保存します。フロントとn8n、取得サービス、タスクランナーは17840〜17843のループバックポートを使用します。Dockerやn8n Cloudを使う場合は取得サービスの配置と接続先の設定が別途必要です。
 
 ```sh
 export SITE_CHECK_N8N_BIN="$(command -v n8n)"
@@ -99,7 +124,7 @@ node --test tests/*.test.mjs
 node scripts/verify.mjs
 ```
 
-最後のコマンドはサービス起動中に実行します。実際のURLを引数に渡すと、画面用APIを通じて実測の整合性も検証できます。ワークフローを改修した場合は再生成したJSONをインポートし、Publishしてください。
+最後のコマンドはサービス起動中に実行します。実際のURLを引数に渡すと、画面用APIを通じて実測の整合性も検証できます。ワークフローを改修した場合は再生成して再起動します。定義のハッシュが変わると専用のn8nに2本を登録し、個別に公開します。
 
 ビルド後に `python3 scripts/package-release.py` を実行すると、配布用のワークフローJSON、サンプルレポート、ソースZIPを更新できます。
 

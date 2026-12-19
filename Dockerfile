@@ -1,4 +1,4 @@
-FROM n8nio/n8n:2.45.6@sha256:45edf89655fd66dd55ea9336c1791ad14777599fdbf6c5aec6db583ede99a40b
+FROM n8nio/n8n:2.50.16@sha256:f2531b82433134a65f364167aa6b0e7999475e4b4683a54aedf665aabb75154a
 
 USER root
 WORKDIR /opt/site-signal
@@ -10,13 +10,19 @@ COPY scripts/engine.mjs scripts/startup-diagnosis.mjs ./scripts/
 COPY public/ ./public/
 COPY scripts/start.mjs scripts/cloudflare-gateway.mjs scripts/verify-container-parsers.mjs ./scripts/
 COPY web/server.mjs ./web/
-COPY workflows/site-check.json ./workflows/
+COPY workflows/site-check.json workflows/security-maintenance.json ./workflows/
+COPY hardening/*.js ./hardening/
+COPY security/*.mjs ./security/
 
 USER node
 ENV PORT=8080 \
     SITE_CHECK_N8N_BIN=/usr/local/bin/n8n
-RUN test "$(id -u)" != 0 && test -w .runtime && test ! -w ./scripts && \
-    test "$(n8n --version)" = "2.45.6" && node scripts/verify-container-parsers.mjs
+# Keep the first FROM line as the single version pin for Dependabot and this check.
+RUN --mount=type=bind,source=Dockerfile,target=/tmp/site-signal.Dockerfile \
+    test "$(id -u)" != 0 && test -w .runtime && test ! -w ./scripts && \
+    read -r instruction image < /tmp/site-signal.Dockerfile && test "$instruction" = FROM && \
+    version=${image#n8nio/n8n:} && test "$N8N_RELEASE_TYPE" = stable && \
+    test "$(n8n --version)" = "${version%@*}" && node scripts/verify-container-parsers.mjs
 
 EXPOSE 8080
 ENTRYPOINT ["tini", "--"]

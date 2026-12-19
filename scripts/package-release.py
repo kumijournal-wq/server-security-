@@ -45,13 +45,15 @@ def source_paths():
     paths = {Path(name) for name in (
         ".gitignore", ".dockerignore", "Dockerfile", "render.yaml", "README.md", "起動.command", "公開URLを開く.command", "deploy/cloudflare.md",
         "scripts/package-release.py", "scripts/install-public-agents.py", "scripts/verify-container.py",
-        ".github/workflows/container-smoke.yml", "public/sample.json",
+        ".github/workflows/container-smoke.yml", ".github/dependabot.yml", "public/sample.json",
+        "配布/30項目の見直し.md", "配布/35項目の見直し.md", "配布/使い方.md", "配布/概要.md",
+        "配布/site-check.json", "配布/security-maintenance.json",
         "deploy/availability/worker.mjs", "deploy/availability/wrangler.jsonc",
         "配布/21項目の見直し.md", "配布/25項目の見直し.md", "配布/サンプル診断レポート.md", "配布/Site-Signal-QR.png",
     )}
     for pattern in (
         "collector/*.mjs", "fixtures/*.json", "fixtures/*.mjs", "public/*.html", "public/*.js", "public/*.css",
-        "rules/*.js", "scripts/*.mjs", "tests/*.test.mjs", "web/*.mjs", "workflows/*.json",
+        "rules/*.js", "hardening/*.js", "security/*.mjs", "scripts/*.mjs", "tests/*.test.mjs", "web/*.mjs", "workflows/*.json",
     ):
         paths.update(p.relative_to(ROOT) for p in ROOT.glob(pattern) if not p.name.startswith("."))
     return sorted(paths)
@@ -64,11 +66,12 @@ def main():
         temp = Path(temporary)
         report_path = Path("配布/サンプル診断レポート.md")
         (temp / report_path.name).write_bytes(sample_report(report))
-        (temp / "site-check.json").write_bytes((ROOT / "workflows/site-check.json").read_bytes())
+        for workflow in ("site-check.json", "security-maintenance.json"):
+            (temp / workflow).write_bytes((ROOT / "workflows" / workflow).read_bytes())
         archive_path = temp / "Site-Signal.zip"
         with ZipFile(archive_path, "w") as output:
             for relative in source_paths():
-                source = temp / report_path.name if relative == report_path else ROOT / relative
+                source = temp / relative.name if relative.parent == Path("配布") and relative.name in (report_path.name, "site-check.json", "security-maintenance.json") else ROOT / relative
                 if source.is_symlink() or not source.is_file():
                     raise ValueError(f"配布ソースを確認してください　{relative}")
                 entry = ZipInfo("Site-Signal/" + relative.as_posix())
@@ -80,9 +83,9 @@ def main():
             if archive.testzip() is not None:
                 raise ValueError("配布用ZIPを読み戻せませんでした。")
             count = len(archive.namelist())
-        for name in ("site-check.json", report_path.name, archive_path.name):
+        for name in ("site-check.json", "security-maintenance.json", report_path.name, archive_path.name):
             (temp / name).replace(DIST / name)
-    print(f"ワークフロー1件、診断レポート{len(report['checks'])}項目、ソースZIP{count}ファイルを作成しました。")
+    print(f"ワークフロー2件、診断レポート{len(report['checks'])}項目、ソースZIP{count}ファイルを作成しました。")
 
 
 if __name__ == "__main__":

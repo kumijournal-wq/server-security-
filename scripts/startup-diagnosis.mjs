@@ -1,6 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import {isDeepStrictEqual} from 'node:util';
-import {evaluate127, n8nEngineSource} from './engine.mjs';
+import {evaluate127, n8nEngineSource, withHardening, hardeningSource} from './engine.mjs';
 
 const readJson=async path=>JSON.parse(await readFile(new URL('../'+path,import.meta.url),'utf8'));
 const unavailable=()=>({status:503,data:{ok:false,error:{
@@ -10,12 +10,13 @@ const unavailable=()=>({status:503,data:{ok:false,error:{
 // Verify the installed rules and exercise all 127 checks before admitting traffic.
 // No external URL is fetched for startup or sample requests.
 export async function prepareStartupDiagnosis(fetchLocal=fetch) {
-  const [fixture,published,workflow,source]=await Promise.all([
+  const [fixture,published,workflow,source,plan]=await Promise.all([
     readJson('fixtures/sample.json'),readJson('public/sample.json'),
-    readJson('workflows/site-check.json'),n8nEngineSource()
+    readJson('workflows/site-check.json'),n8nEngineSource(),hardeningSource()
   ]);
-  const sample={ok:true,report:evaluate127(fixture)};
+  const sample=withHardening(evaluate127(fixture));
   if (sample.report.checks.length!==127 || !isDeepStrictEqual(JSON.parse(JSON.stringify(sample)),published) ||
+      !workflow.nodes.some(node=>node.parameters.jsCode===plan) ||
       !workflow.nodes.some(node=>node.type==='n8n-nodes-base.code' && node.parameters.jsCode.startsWith(source))) {
     throw Error('共有ルールと配布済みの診断結果またはワークフローが一致しません。');
   }
@@ -32,7 +33,7 @@ export async function prepareStartupDiagnosis(fetchLocal=fetch) {
         });
         const input=await response.json();
         if (response.ok && input.ok===true && input.snapshot) {
-          return {status:200,data:{ok:true,report:evaluate127(input.snapshot)}};
+          return {status:200,data:withHardening(evaluate127(input.snapshot))};
         }
         if (input.ok===false && typeof input.error?.code==='string' && typeof input.error.message==='string') {
           const {code,message}=input.error;

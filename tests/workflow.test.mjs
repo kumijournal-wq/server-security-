@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { runInNewContext } from 'node:vm';
-import { evaluate127, n8nEngineSource } from '../scripts/engine.mjs';
+import { evaluate127, n8nEngineSource, withHardening, hardeningSource } from '../scripts/engine.mjs';
 import { WEBHOOK } from '../web/server.mjs';
 
 const read = name => readFile(new URL('../' + name, import.meta.url), 'utf8');
@@ -51,14 +51,15 @@ function expression(value, json) {
 test('one webhook has sample and live paths converging on one evaluation and one response', () => {
   assert.equal(byName.size, workflow.nodes.length);
   assert.equal(new Set(workflow.nodes.map(node => node.id)).size, workflow.nodes.length);
-  assert.equal(workflow.nodes.length, 6);
+  assert.equal(workflow.nodes.length, 7);
   assert.equal(webhook.parameters.httpMethod, 'POST');
   assert.equal(webhook.parameters.responseMode, 'responseNode');
   assert.equal(new URL(WEBHOOK).pathname, '/webhook/' + webhook.parameters.path);
   assert.equal(next(webhook), branch);
   assert.equal(next(branch, 1), observe);
   assert.equal(next(observe), evaluationNode);
-  assert.equal(next(evaluationNode), respond);
+  assert.equal(next(evaluationNode).name,'ホームページ強化エージェント');
+  assert.equal(next(next(evaluationNode)), respond);
   assert.equal(workflow.connections[respond.name], undefined);
   assert.equal(respond.parameters.respondWith, 'firstIncomingItem');
 });
@@ -69,10 +70,14 @@ test('the exported Code node contains the current rules and both UI samples equa
   assert.deepEqual(observation, { ok: true, snapshot: fixture });
   const payload = runCode(evaluationNode, observation);
   assert.deepEqual(payload, { ok: true, report: evaluate127(fixture) });
-  assert.deepEqual(JSON.parse(publicJson), payload);
+  const agent=next(evaluationNode);
+  assert.equal(agent.parameters.jsCode,await hardeningSource());
+  const result=runCode(agent,payload);
+  assert.deepEqual(result,withHardening(payload.report));
+  assert.deepEqual(JSON.parse(publicJson), result);
   const browser = { window: {} };
   runInNewContext(sampleScript, browser, { timeout: 1000 });
-  assert.deepEqual(JSON.parse(JSON.stringify(browser.window.SITE_CHECK_SAMPLE)), payload);
+  assert.deepEqual(JSON.parse(JSON.stringify(browser.window.SITE_CHECK_SAMPLE)), result);
   assert.deepEqual(payload.report.checks.map(c=>c.number),Array.from({length:127},(_,i)=>i+1));
   assert.equal(new Set(payload.report.checks.map(c=>c.category)).size,13);
   assert.equal(new Set(payload.report.checks.map(c=>c.advice)).size,127);
@@ -126,6 +131,7 @@ test('validation errors and collector outages use separate error responses witho
   const badInput = { code: 'INVALID_URL', message: 'HTTPSの公開ページを指定してください。' };
   const rejected = runCode(evaluationNode, { ok: false, error: { ...badInput, internal: 'private' } });
   assert.deepEqual(rejected, { ok: false, error: badInput });
+  assert.deepEqual(runCode(next(evaluationNode),rejected),rejected);
   assert.equal(expression(respond.parameters.options.responseCode, rejected), 422);
   assert.equal(observe.onError, 'continueRegularOutput');
   const outage = runCode(evaluationNode, { error: 'network detail' });

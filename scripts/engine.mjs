@@ -18,3 +18,17 @@ export async function n8nEngineSource() {
   }));
   return 'const engines = {\n' + modules.join(',\n') + '\n};';
 }
+
+export function withHardening(report) {
+  const {buildHardeningPlan}=require('../hardening/plan.js');
+  return {ok:true,report,hardening:buildHardeningPlan(report)};
+}
+export async function hardeningSource() {
+  const src=await readFile(new URL('../hardening/plan.js',import.meta.url),'utf8');
+  return `const input = $input.first().json;
+if (input.ok !== true) return [{json:input}];
+const buildPlan = (()=>{const module={exports:{}};
+${src}
+return module.exports.buildHardeningPlan;})();
+return [{json:{ok:true,report:input.report,hardening:buildPlan(input.report)}}];`;
+}

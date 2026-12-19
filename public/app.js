@@ -15,6 +15,9 @@
   if (location.protocol === "file:") {
     find("target-hint").textContent = "「サンプル結果を見る」で、架空サイトの127項目を確認できます。URLを入力して診断するときは診断サービスを開いてください。";
   } else if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
+    const ledger=document.createElement("a");
+    ledger.href="/maintenance"; ledger.textContent="更新管理";
+    document.querySelector(".footer-inner").append(ledger);
     find("target-hint").textContent = "このローカル版では、管理しているサイトのURLを入力すると、下層ページ・関連資料・公開DNSを含む詳細診断を行います。";
   }
   let busy = false;
@@ -94,7 +97,7 @@
         !(report.grade === null || /^[A-E]$/.test(report.grade))) {
       throw new ReportError("結果の形式を読み取れませんでした。n8nに最新のワークフローが設定されているか確認してください。");
     }
-    return report;
+    return {...report,hardening:payload?.hardening};
   }
   async function readLocalSample() {
     if (!window.SITE_CHECK_SAMPLE) {
@@ -152,6 +155,7 @@
       rows.push(csvRow([check.number, check.category, check.title, statusNames[check.status],
         priorities[check.priority], check.evidence, check.advice, ...metadata]));
     }
+    if (csvLink.hasAttribute("href")) URL.revokeObjectURL(csvLink.href);
     const csv = new Blob(["\uFEFF", rows.join("\r\n"), "\r\n"], {type:"text/csv;charset=utf-8"});
     let host = "";
     try { host = new URL(report.url).hostname.replace(/[^a-z0-9.-]/gi, "_").slice(0, 100); } catch { /* Optional filename component. */ }
@@ -334,7 +338,100 @@
     section.append(list);
     return section;
   }
-  function showReport(report, demo, engine) {
+  const downloads = [];
+  function textFile(name, contents, label) {
+    const link=dom("a","outline",label);
+    const href=URL.createObjectURL(new Blob([contents],{type:name==="_headers"?"application/octet-stream":"text/plain;charset=utf-8"}));
+    downloads.push(href);
+    link.download=name;
+    link.href=href;
+    return link;
+  }
+
+  function compareReports(before, after) {
+    if (!before || before.requestedUrl !== after.requestedUrl || before.url !== after.url ||
+        before.scope !== after.scope || before.revision !== after.revision || before.pageFailure || after.pageFailure)
+      return "取得先や診断条件が変わったため、前回との比較は保留しました。";
+    const changes=[],regressions=[],pending=[];
+    const prior=new Map(before.checks.map(row=>[row.number,row.status]));
+    for (const row of after.checks) {
+      const prev=prior.get(row.number);
+      if (["fail","warn"].includes(prev)) {
+        if (row.status==="pass") changes.push(row.number);
+        if (["unknown","na"].includes(row.status)) pending.push(row.number);
+      }
+      if ((prev==="pass" && ["warn","fail"].includes(row.status)) ||
+          (prev==="warn" && row.status==="fail")) regressions.push(row.number);
+    }
+    const count=ids=>ids.length+"件"+(ids.length?"（項目 "+ids.join("・")+"）":"");
+    return "前回から良好になった項目 "+count(changes)+" ／ 判定が悪化 "+count(regressions)+" ／ 修正候補のうち再確認できなかった項目 "+count(pending);
+  }
+
+  function buildAgent(report, demo, before) {
+    const plan=report.hardening;
+    const section=dom("section","agent-panel");
+    const header=dom("div","agent-header");
+    header.append(dom("h3",null,"ホームページ強化エージェント"),dom("span","agent-state","未反映"));
+    section.append(header);
+    if (!plan || plan.version!==1 || !Array.isArray(plan.actions) || !Array.isArray(plan.files)) {
+      section.append(dom("p",null,"この診断には修正案がありません。最新版で再診断してください。"));
+      return section;
+    }
+    if (before) section.append(dom("p","agent-diff",compareReports(before, report)));
+    section.append(dom("p",null,plan.summary));
+    const buttons=dom("div","agent-buttons");
+    const lines=[demo?"Site Signal　サンプル修正案":"Site Signal　修正案（未反映）",report.url,formatDate(report.checkedAt),plan.summary,""];
+    const details=dom("details","agent-tasks");
+    details.append(dom("summary",null,"項目別の修正案・検証・復旧手順　"+plan.actions.length+"件"));
+    const fields=[["problem","根拠"],["change","修正案"],["verify","検証"],["rollback","元に戻す方法"]];
+    for (const action of plan.actions) {
+      const row=dom("details","agent-task");
+      const title="項目 "+action.id+"　"+action.title+"（優先度 "+action.priority+"）";
+      lines.push(title);
+      row.append(dom("summary",null,title));
+      const list=dom("dl");
+      for (const [key,label] of fields) {
+        list.append(dom("dt",null,label),dom("dd",null,action[key]));
+        lines.push(label+"　"+action[key]);
+      }
+      lines.push("");
+      row.append(list);
+      details.append(row);
+    }
+    if (plan.actions.length) {
+      buttons.append(textFile("site-signal-"+(demo?"sample-":"")+"plan.txt",lines.join("\n"),"修正案を保存（TXT）"));
+    }
+    if (!demo) {
+      const repeat=dom("button","outline","同じURLを再診断");
+      repeat.type="button";
+      repeat.addEventListener("click",()=>{
+        const target=report.requestedUrl||report.url;
+        if (busy) return;
+        input.value=target;
+        execute(false,target,report);
+      });
+      buttons.append(repeat);
+    }
+    section.append(buttons);
+    if (plan.files.length) {
+      const templates=dom("details","agent-files");
+      templates.append(dom("summary",null,"配信環境別の設定案を確認する"));
+      templates.append(dom("p",null,"トップページ専用の案です。設定の重複と継承を確認し、検証環境で試してください。Cloudflare Pages ではファイル名を拡張子なしの _headers にします。保存しても公開サイトは変わりません。"));
+      for(const file of plan.files) {
+        if (!["_headers","site-signal.nginx.conf"].includes(file.name) || typeof file.content!=="string") continue;
+        const kind=file.name==="_headers"?"Cloudflare Pages":"NGINX";
+        templates.append(dom("h4",null,kind),dom("pre",null,file.content),textFile(file.name,file.content,file.name+" を保存"));
+      }
+      section.append(templates);
+    } else {
+      section.append(dom("p","agent-empty","設定ファイルの作成対象はありません。HTTPSのトップページで未設定を確認したヘッダーだけが対象です。"));
+    }
+    if (plan.actions.length) section.append(details);
+    return section;
+  }
+
+  function showReport(report, demo, engine, before) {
+    for(const href of downloads.splice(0)) URL.revokeObjectURL(href);
     const state = {status:"all",category:"all",query:""};
     const details=buildChecks(report.checks,state,demo ? report.revision : 0);
     const note=dom("p","review-note","採点対象は、公開情報から判定できた項目です。「判定不能」の項目を開くと、確認できなかった理由と対策を表示します。");
@@ -342,7 +439,7 @@
       note.prepend("n8nの起動中に、同じ127項目の判定ルールでこのURLを診断しました。");
     }
     find("result-target").textContent = report.url;
-    find("report-body").replaceChildren(buildPriorities(report, details.openCheck), buildSummary(report), note, details.section);
+    find("report-body").replaceChildren(buildPriorities(report, details.openCheck), buildAgent(report,demo,before), buildSummary(report), note, details.section);
     find("result-title").textContent = demo ? "サンプル診断結果" : "診断結果";
     document.title = (demo ? "サンプル診断結果" : "診断結果") + " | Site Signal";
     prepareCsv(report, demo);
@@ -350,11 +447,11 @@
     find("result-title").focus({ preventScroll: true });
     results.scrollIntoView({ block: "start" });
   }
-  async function execute(demo, url) {
+  async function execute(demo, url, before) {
     if (busy) return;
     clearError();
-    results.hidden = true;
-    if (csvLink.hasAttribute("href")) {
+    if (!before) results.hidden = true;
+    if (!before && csvLink.hasAttribute("href")) {
       URL.revokeObjectURL(csvLink.href);
       csvLink.removeAttribute("href");
     }
@@ -378,7 +475,7 @@
     } finally {
       setBusy(false);
     }
-    if (report) showReport(report, demo, engine);
+    if (report) showReport(report, demo, engine, before);
   }
 
   form.addEventListener("submit", event => {

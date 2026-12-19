@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { renderLedger } from '../security/ledger.mjs';
 
 const assets = new Map([
   ['/', ['index.html','text/html; charset=utf-8']],
@@ -61,11 +62,29 @@ async function readJson(req) {
   return JSON.parse(Buffer.concat(parts).toString('utf8'));
 }
 
-export function createGateway({port=WEB_PORT, callWebhook=fetch, isReady=()=>true, hosted=null}={}) {
+export function createGateway({port=WEB_PORT, callWebhook=fetch, isReady=()=>true, hosted=null, maintenance=null}={}) {
   const hosts = new Set(['localhost:'+port,'127.0.0.1:'+port]);
   let pending=0;
   return createServer({requestTimeout:15000,headersTimeout:10000}, async (req,res) => {
     if (!hosts.has(req.headers.host)) return fail(res,403,'HOST','ローカルの診断画面から開いてください。');
+    // Never forward these routes through the public gateway. No caller can
+    // choose a feed URL, add arbitrary files or write a deployment setting.
+    if (maintenance && (req.url.startsWith('/internal/updates/') || ['/maintenance','/api/maintenance'].includes(req.url))) {
+      if (req.headers.origin || ['cross-site','same-site'].includes(req.headers['sec-fetch-site']))
+        return fail(res,403,'ORIGIN','このMacから開いてください。');
+      if (req.method==='GET' && req.url==='/maintenance')
+        return send(res,200,renderLedger(maintenance.read()),'text/html; charset=utf-8');
+      if (req.method==='GET' && req.url==='/api/maintenance') return send(res,200,maintenance.read());
+      if (req.method!=='POST' || req.headers['x-site-signal']!=='maintenance-v1' ||
+          req.headers['content-type']?.split(';')[0]!=='application/json')
+        return fail(res,403,'PRIVATE','専用ワークフローから実行してください。');
+      try {
+        const input=await readJson(req);
+        const result=req.url==='/internal/updates/collect' ? await maintenance.begin()
+          : req.url==='/internal/updates/commit' ? await maintenance.commit(input) : null;
+        return result ? send(res,200,result) : fail(res,409,'NO_UPDATE','記録対象を確認してください。');
+      } catch { return fail(res,503,'UPDATE_FAILED','更新情報を記録できません。'); }
+    }
     if (await serveStatic(req,res)) return;
     const ready=isReady();
     if (req.method==='GET' && req.url==='/health') return send(res,ready?200:503,{app:'n8n-site-check',edition:127,mode:'url-only',workflowId:WORKFLOW_ID,ready,...(hosted?{n8nReady:ready && hosted.isN8nReady()}:{})});

@@ -1,8 +1,12 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer as createPortProbe } from 'node:net';
 import { createServer as createHttpServer } from 'node:http';
+import { homedir } from 'node:os';
+import { createHash } from 'node:crypto';
+import { createMaintenance } from '../security/ledger.mjs';
+import { MAINTENANCE_HOOK, MAINTENANCE_ID } from '../security/workflow.mjs';
 import { constants } from 'node:fs';
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -10,7 +14,7 @@ import { createGateway, WEB_PORT, WEBHOOK, WORKFLOW_ID } from '../web/server.mjs
 import { createPublicHandler, hostedGatewayConfig } from './cloudflare-gateway.mjs';
 
 const base=fileURLToPath(new URL('../',import.meta.url));
-const runtime=join(base,'.runtime');
+const runtime=join(base,'.runtime','managed-service');
 const portal='http://127.0.0.1:'+WEB_PORT;
 const children=new Set();
 const shutdown=new AbortController();
@@ -30,6 +34,22 @@ async function assertPort(port) {
   await new Promise((resolve,reject)=>probe.once('error',err=>reject(Error(err.code==='EADDRINUSE' ? 'ポート '+port+' は使用中です。' : 'ポート '+port+' でローカル接続を開始できません ('+err.code+')。'))).listen(port,'127.0.0.1',()=>probe.close(resolve)));
 }
 async function findCli() {
+  // The dedicated Mac instance is isolated from other n8n projects on this host.
+  // Only an explicitly selected, fully installed release can replace the default CLI.
+  if (process.platform==='darwin') {
+    const selected=await readFile(join(base,'.runtime','n8n-version'),'utf8').catch(e=>{
+      if(e.code!=='ENOENT') throw e;
+      return '';
+    });
+    if (selected.trim()) {
+      const version=selected.trim();
+      if (!/^2\.\d+\.\d+$/.test(version)) throw Error('指定された保守版が不正です。');
+      const pkg=join(homedir(),'Library/Application Support/SiteSignal','n8n-'+version,'node_modules/n8n');
+      const meta=JSON.parse(await readFile(join(pkg,'package.json'),'utf8'));
+      if (meta.name!=='n8n'||meta.version!==version) throw Error('専用n8nのバージョンを確認してください。');
+      return join(pkg,'bin/n8n');
+    }
+  }
   const paths=[process.env.SITE_CHECK_N8N_BIN,...(process.env.PATH??'').split(delimiter).map(p=>join(p,'n8n')),join(base,'../../n8n/node_modules/n8n/bin/n8n')];
   for (const p of paths.filter(Boolean)) {
     try { await access(p,constants.R_OK); return p; } catch {}
@@ -81,7 +101,9 @@ async function main() {
   const cli=await findCli();
   if (stopping) return;
   // Own the UI port before touching the private database. Another launch cannot import concurrently.
+  let maintenance;
   gateway=createGateway({
+    maintenance:{read:()=>maintenance?.read()||{summary:{state:"pending"},history:[]}, begin:()=>maintenance?.begin(),commit:item=>maintenance?.commit(item)},
     isReady:()=>!stopping && (hosted ? Boolean(collector?.listening && startup) : n8nReady),
     hosted:hosted ? {isN8nReady:()=>n8nReady,runShared:payload=>startup.run(payload)} : null
   });
@@ -106,28 +128,42 @@ async function main() {
     console.log('共有ルールで公開診断の受付を開始しました。');
   }
   await mkdir(runtime,{recursive:true,mode:0o700});
+  const metadata=JSON.parse(await readFile(join(dirname(await realpath(cli)),'../package.json'),'utf8'));
+  if (metadata.name!=='n8n') throw Error('n8nを確認できません。');
+  maintenance=await createMaintenance({directory:runtime,currentVersion:metadata.version});
   const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!(/^(N8N_|DB_|EXECUTIONS_|QUEUE_|WEBHOOK_URL$|NODE_OPTIONS$|NODE_PATH$)/).test(key)));
   Object.assign(env,{
     PATH:dirname(process.execPath)+delimiter+(env.PATH??''), N8N_USER_FOLDER:runtime,
     N8N_PORT:'17841',N8N_HOST:'127.0.0.1',N8N_LISTEN_ADDRESS:'127.0.0.1',N8N_PROTOCOL:'http',
     N8N_WEBHOOK_URL:'http://127.0.0.1:17841/',N8N_RUNNERS_BROKER_PORT:'17843',N8N_RUNNERS_BROKER_LISTEN_ADDRESS:'127.0.0.1',
     N8N_RUNNERS_GRANT_TOKEN_TTL:'300',N8N_DIAGNOSTICS_ENABLED:'false',N8N_VERSION_NOTIFICATIONS_ENABLED:'false',N8N_TEMPLATES_ENABLED:'false',
-    N8N_PERSONALIZATION_ENABLED:'false',N8N_SECURE_COOKIE:'false',
+    N8N_PERSONALIZATION_ENABLED:'false',N8N_PUBLIC_API_DISABLED:'true',N8N_BLOCK_ENV_ACCESS_IN_NODE:'true',
+    N8N_COMMUNITY_PACKAGES_ENABLED:'false',N8N_DISABLE_UI:'true',
     N8N_SSRF_PROTECTION_ENABLED:'true',N8N_SSRF_ALLOWED_IP_RANGES:'127.0.0.1/32',
     EXECUTIONS_DATA_SAVE_ON_ERROR:'none',EXECUTIONS_DATA_SAVE_ON_SUCCESS:'none',
     EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS:'false',GENERIC_TIMEZONE:'Asia/Tokyo'
   });
   const stamp=join(runtime,'installed-workflow.txt');
+  const definitions=await Promise.all(['site-check','security-maintenance'].map(async name=>
+    JSON.parse(await readFile(join(base,'workflows',name+'.json'),'utf8'))));
+  const ids=[WORKFLOW_ID,MAINTENANCE_ID];
+  if (definitions.some((wf,i)=>wf.id!==ids[i])) throw Error('ワークフローIDを確認してください。');
+  const bundle=JSON.stringify(definitions);
+  const fingerprint=createHash('sha256').update(bundle).digest('hex');
   let installed=false;
-  try {installed=(await readFile(stamp,'utf8')).trim()===WORKFLOW_ID;} catch {}
+  try {installed=(await readFile(stamp,'utf8')).trim()===fingerprint;} catch {}
   if (stopping) return;
   if (!installed) {
     console.log('専用のn8nに診断ワークフローを登録しています。');
-    await launch([cli,'import:workflow','--input='+join(base,'workflows/site-check.json')],env);
+    const input=join(runtime,'managed-workflows.json');
+    await writeFile(input,bundle,{mode:0o600});
+    await launch([cli,'import:workflow','--input='+input],env);
     if (stopping) return;
-    await launch([cli,'publish:workflow','--id='+WORKFLOW_ID],env);
-    if (stopping) return;
-    await writeFile(stamp,WORKFLOW_ID+'\n',{mode:0o600});
+    for (const id of ids) {
+      await launch([cli,'publish:workflow','--id='+id],env);
+      if (stopping) return;
+    }
+    await writeFile(stamp,fingerprint+'\n',{mode:0o600});
   }
   if (stopping) return;
   if (!hosted) launch([join(base,'collector/server.mjs')],{...env,SITE_CHECK_N8N_BIN:cli,HOST:'127.0.0.1',PORT:'17842'},true).catch(onError);
@@ -140,9 +176,16 @@ async function main() {
       if (res.ok) {
         const sample=await fetch(WEBHOOK,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'sample'}),signal:AbortSignal.any([shutdown.signal,AbortSignal.timeout(65000)])});
         const data=await sample.json();
-        if (!sample.ok || !data.ok || data.report?.checks?.length!==127 || data.report?.revision!==5 || (hosted && !startup.matchesSample(data))) {await sleep(2000);continue;}
+        if (!sample.ok || !data.ok || data.report?.checks?.length!==127 || data.report?.revision!==5 || data.hardening?.version!==1 || (hosted && !startup.matchesSample(data))) {await sleep(2000);continue;}
         if (stopping) return;
         n8nReady=true;
+        // A feed failure must not block a visitor's diagnosis.
+        void fetch('http://127.0.0.1:17841/webhook/'+MAINTENANCE_HOOK,{
+          method:'POST',headers:{'Content-Type':'application/json'},body:'{}',redirect:'error',
+          signal:AbortSignal.any([shutdown.signal,AbortSignal.timeout(90000)])
+        }).then(async response=>{
+          if (!response.ok || !(await response.json()).ok) throw Error('maintenance');
+        }).catch(()=>console.warn('初回の公式情報の確認に失敗しました。次の定期実行時に再確認します。'));
         console.log(hosted ? '公開診断画面 '+hosted.publicOrigin : '\n診断画面 '+portal+'   |   終了 Ctrl+C\n');
         openPage();
         return;

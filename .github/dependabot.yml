@@ -1,0 +1,19 @@
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /
+    # Use cron because Dependabot's "daily" interval skips weekends.
+    schedule:
+      interval: cron
+      cronjob: "17 6 * * *"
+      timezone: Asia/Tokyo
+    # n8n 3 requires a separate migration. Track supported 2.x releases here.
+    ignore:
+      - dependency-name: n8nio/n8n
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: cron
+      cronjob: "27 6 * * *"
+      timezone: Asia/Tokyo

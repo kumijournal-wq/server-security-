@@ -4,7 +4,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
+    paths: &container-paths
+      - .github/dependabot.yml
       - .github/workflows/container-smoke.yml
       - .dockerignore
       - Dockerfile
@@ -14,12 +15,14 @@ on:
       - public/**
       - rules/**
       - web/**
-      - workflows/site-check.json
-      - scripts/cloudflare-gateway.mjs
-      - scripts/engine.mjs
-      - scripts/start.mjs
-      - scripts/startup-diagnosis.mjs
-      - scripts/verify-container*
+      - workflows/*.json
+      - scripts/*.mjs
+      - scripts/verify-container.py
+      - hardening/**
+      - security/**
+  pull_request:
+    branches: [main]
+    paths: *container-paths
 
 permissions:
   contents: read
@@ -30,15 +33,19 @@ concurrency:
 
 jobs:
   smoke:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Build the Linux image with its bundled n8n
-        run: docker build --platform linux/amd64 --tag site-signal:smoke .
+        run: |
+          grep -Ex 'FROM n8nio/n8n:2\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}' Dockerfile
+          docker build --platform linux/amd64 --tag site-signal:smoke .
       - name: Prepare browser automation for the runner's installed Google Chrome
         run: |
           python3 -m venv "$RUNNER_TEMP/site-signal-browser"

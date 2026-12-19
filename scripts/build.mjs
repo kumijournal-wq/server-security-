@@ -3,8 +3,9 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { makeSampleSnapshot } from '../fixtures/sample-source.mjs';
+import { buildMaintenance } from '../security/workflow.mjs';
 import { WORKFLOW_ID, WEBHOOK_PATH } from '../web/server.mjs';
-import { evaluate127, n8nEngineSource } from './engine.mjs';
+import { evaluate127, n8nEngineSource, hardeningSource, withHardening } from './engine.mjs';
 
 const base = fileURLToPath(new URL('../', import.meta.url));
 const rules = await n8nEngineSource();
@@ -18,7 +19,7 @@ function uuid(value) {
 function node(name, type, version, position, parameters, extra = {}) {
   return {id: uuid(name), name, type: 'n8n-nodes-base.'+type, typeVersion: version, position, parameters, ...extra};
 }
-const hook = '診断リクエスト', route = 'サンプル診断ですか', observe = 'HTTPS応答を取得', fixture = 'サンプルの観測値', rate = '設定の判定と採点', respond = '診断結果を返す';
+const hook = '診断リクエスト', route = 'サンプル診断ですか', observe = 'HTTPS応答を取得', fixture = 'サンプルの観測値', rate = '設定の判定と採点', harden = 'ホームページ強化エージェント', respond = '診断結果を返す';
 
 const nodes = [
   node(hook, 'webhook', 2.1, [0, 80], {httpMethod:'POST', path:WEBHOOK_PATH, responseMode:'responseNode', options:{}}, {webhookId:uuid(hook+WORKFLOW_ID)}),
@@ -39,12 +40,15 @@ if (input.ok === false && typeof input.error?.message === 'string') {
   return [{json:{ok:false,error:{code:input.error.code,message:input.error.message}}}];
 }
 return [{json:{ok:false,error:{code:'COLLECTOR_UNAVAILABLE',message:'取得サービスに接続できません。起動状態を確認してください。'}}}];`}),
-  node(respond,'respondToWebhook',1.4,[1030,80],{respondWith:'firstIncomingItem',options:{responseCode:"={{ $json.ok ? 200 : ($json.error.code === 'COLLECTOR_UNAVAILABLE' ? 503 : 422) }}",responseHeaders:{entries:[{name:'Cache-Control',value:'no-store'}]}}})
+  node(harden,'code',2,[1030,80],{jsCode:await hardeningSource()}),
+  node(respond,'respondToWebhook',1.4,[1290,80],{respondWith:'firstIncomingItem',options:{responseCode:"={{ $json.ok ? 200 : ($json.error.code === 'COLLECTOR_UNAVAILABLE' ? 503 : 422) }}",responseHeaders:{entries:[{name:'Cache-Control',value:'no-store'}]}}})
 ];
 const edge = name => [{node:name,type:'main',index:0}];
-const connections = Object.fromEntries([[hook,[edge(route)]],[route,[edge(fixture),edge(observe)]],[fixture,[edge(rate)]],[observe,[edge(rate)]],[rate,[edge(respond)]]].map(([key,main])=>[key,{main}]));
+const connections = Object.fromEntries([[hook,[edge(route)]],[route,[edge(fixture),edge(observe)]],[fixture,[edge(rate)]],[observe,[edge(rate)]],[rate,[edge(harden)]],[harden,[edge(respond)]]].map(([key,main])=>[key,{main}]));
 const workflow = {name:'Site Signal | URL自動診断 127項目 v5',id:WORKFLOW_ID,versionId:uuid(JSON.stringify(nodes)),active:false,nodes,connections,settings:{executionOrder:'v1',saveDataErrorExecution:'none',saveDataSuccessExecution:'none',saveManualExecutions:false,saveExecutionProgress:false},pinData:{}};
-const report = {ok:true,report:evaluate127(sample)};
+const report = withHardening(evaluate127(sample));
+const maintenance=buildMaintenance({node,uuid,edge});
+await writeFile(join(base,'workflows/security-maintenance.json'),JSON.stringify(maintenance,null,2)+'\n');
 await writeFile(join(base,'fixtures/sample.json'),JSON.stringify(sample,null,2)+'\n');
 await writeFile(join(base,'workflows/site-check.json'),JSON.stringify(workflow,null,2)+'\n');
 await writeFile(join(base,'public/sample.json'),JSON.stringify(report,null,2)+'\n');

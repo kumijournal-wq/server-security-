@@ -1136,3 +1136,44 @@ footer {
     font-size: .95rem;
   }
 }
+
+.agent-panel {
+  margin: 1.4rem 0 2.1rem;
+  padding: clamp(1rem, 2.6vw, 1.65rem);
+  background: linear-gradient(118deg, #102a34, #101e2f 62%);
+  border: 1px solid #28505b;
+  border-radius: .62rem;
+  font-size: .91rem;
+  overflow-wrap: anywhere;
+}
+.agent-header,.agent-buttons {
+  display: flex;
+  gap: .7rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.agent-header h3 { font-size: clamp(1rem, 2.3vw, 1.2rem); }
+.agent-state { color: var(--mint); font-size: .78rem; border: 1px solid #376569; padding: .08rem .48rem; border-radius: .24rem; }
+.agent-panel p,.agent-panel dd,.maintenance li { color: var(--muted); }
+.agent-panel p { margin-top: .6rem; }
+.agent-buttons { margin: 1rem 0; }
+.agent-panel .outline { display: inline-flex; align-items: center; text-decoration: none; }
+.agent-panel summary { cursor: pointer; padding: .84rem 0; font-weight: 600; }
+.agent-tasks,.agent-files,.agent-task { border-top: 1px solid #2e4958; margin-top: .55rem; }
+.agent-files>summary,.agent-tasks>summary,.agent-panel .agent-diff,.maintenance a { color: var(--mint); }
+.agent-panel .agent-empty { font-size: .82rem; margin-bottom: 1rem; }
+.agent-panel h4 { margin: 1.2rem 0 .5rem; }
+.agent-panel pre { padding: .8rem; background: var(--ground); white-space: pre-wrap; font-size: .81rem; border-radius: .3rem; }
+.agent-task { margin: 0; }
+.agent-task dl { display: grid; grid-template-columns: minmax(6rem, auto) minmax(0,1fr); gap: .55rem 1.1rem; margin: 0 0 1.25rem; }
+.agent-task dd { margin: 0; }
+.maintenance { max-width: 54rem; padding: 2.5rem 0; overflow-wrap: anywhere; }
+.maintenance h2,.maintenance h3 { margin: 1.6rem 0 .5rem; }
+.maintenance li { margin: .6rem 0; }
+@media (max-width: 640px) {
+  .agent-task dl { grid-template-columns: 1fr; gap: .3rem; }
+  .agent-task dd { margin-bottom: .6rem; }
+  .agent-buttons .outline { width: 100%; justify-content: center; }
+  .footer-inner { flex-wrap: wrap; gap: .7rem; }
+}
+@media print { .agent-panel { display: none; } }

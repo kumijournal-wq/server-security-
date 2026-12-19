@@ -138,12 +138,17 @@ function transport127(snapshot, legacyReport, evaluatePage) {
   add(86,'Trusted Typesの強制','low',!policies.length?'na':!policy?'unknown':policy.trustedTypes?'pass':'warn',!policies.length?noCsp:!policy?unknown:policy.trustedTypes?"require-trusted-types-for 'script' を強制ヘッダーで確認しました。":"強制ヘッダーにスクリプト向けのTrusted Types必須化がありません。","対応ブラウザーで既存のDOM更新処理を検証し、Trusted Typesポリシーを定義してから require-trusted-types-for 'script' を有効化します。");
 
   category='応答ヘッダー';
-  reuse(16,'frame-policy'); reuse(17,'nosniff'); reuse(18,'referrer');
+  reuse(16,'frame-policy');
+  // A nonconforming value must never result in a second, overlapping declaration.
+  const observed = !snapshot.pageFailure && snapshot.statusCode>=200 && snapshot.statusCode<300 && Boolean(snapshot.headers);
+  reuse(17,'nosniff',{headerAbsent:observed && !Object.hasOwn(headers,'x-content-type-options')});
+  reuse(18,'referrer',{headerAbsent:observed && !Object.hasOwn(headers,'referrer-policy')});
   add(19,'カメラ・位置情報などの権限方針','low',facts.permissions===undefined?'unknown':facts.permissions==='restricted'?'pass':'warn',facts.permissions===undefined?unknown:facts.permissions==='restricted'?'Permissions-Policyで少なくとも1つの機密機能が明示的に無効です。':'Permissions-Policyで機密機能を明示的に無効化する指定を確認できません。','不要なカメラ・マイク・位置情報を選び、Permissions-Policy の camera=()、microphone=()、geolocation=() などで無効にします。');
   controlsHeader(20,'別ウィンドウとの参照関係（COOP）','low',facts.coop,['same-origin','same-origin-allow-popups','noopener-allow-popups'],'外部の認証・決済ポップアップとの連携を試したうえで、通常の画面に Cross-Origin-Opener-Policy: same-origin を適用します。');
   controlsHeader(21,'外部リソースの読み込み条件（COEP）','low',facts.coep,['require-corp','credentialless'],'オリジン分離を使うページでは埋め込み元のCORS・CORP対応を確認し、COEPに require-corp または credentialless を選びます。');
   controlsHeader(22,'リソースを利用できるサイトの範囲（CORP）','low',facts.corp,['same-origin','same-site'],'同一オリジン専用のリソースに Cross-Origin-Resource-Policy: same-origin を付け、外部公開する資産だけ共有範囲を調整します。');
   controlsHeader(23,'旧式プラグインのドメイン間許可','low',facts.legacyCrossDomain,['none'],'旧式のポリシーファイルを利用しない配信元では X-Permitted-Cross-Domain-Policies: none を指定します。');
+  rows.at(-1).headerAbsent = observed && facts.legacyCrossDomain==='absent';
   // Reuse the single-page policy parser, including HSTS validity and CSP precedence.
   // The collector supplies only successful same-origin HTML snapshots.
   const pageSamples=[snapshot,...(snapshot.pages || [])];
