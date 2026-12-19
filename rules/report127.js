@@ -40,7 +40,10 @@ function makeReport127(snapshot,engines) {
     }
     return {...result,id:row.id || 'ref-'+row.number};
   });
-  return engines.score127({edition:127,revision:5,scope:snapshot.scope==='entry'?'entry':'full',mode:'url-only',url:snapshot.url,requestedUrl:snapshot.requestedUrl || snapshot.url,
+  const extra=engines.extended(snapshot);
+  checks.push(...extra);
+  const catalog=extra.length?{catalog:{version:snapshot.extensions.version,checkedAt:snapshot.extensions.checkedAt,added:extra.length}}:{};
+  return engines.score127({...catalog,edition:127,revision:5,scope:snapshot.scope==='entry'?'entry':'full',mode:'url-only',url:snapshot.url,requestedUrl:snapshot.requestedUrl || snapshot.url,
     checkedAt:snapshot.checkedAt,pageFailure:failure || null,pagesObserved:failure?0:1+(snapshot.pages?.length || 0),checks});
 }
 if (typeof module!=='undefined' && module.exports) module.exports={makeReport127};

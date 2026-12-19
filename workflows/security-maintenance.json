@@ -1,12 +1,12 @@
 {
   "name": "Site Signal | セキュリティ更新管理",
   "id": "SiteSignalMaintenance",
-  "versionId": "35826d74-ccde-4398-86b0-7dbb04bb1948",
+  "versionId": "24fa0e24-594b-4be3-8aca-1a3c7cbe8f74",
   "active": false,
   "nodes": [
     {
-      "id": "3122e4d8-666e-4fc6-884d-cc42264802a8",
-      "name": "6時間ごとに公式情報を確認",
+      "id": "73d9cad9-d4ea-47f5-89d7-42f9b58f7e75",
+      "name": "毎時15分に公式情報を確認",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -18,7 +18,7 @@
           "interval": [
             {
               "field": "cronExpression",
-              "expression": "15 0,6,12,18 * * *"
+              "expression": "15 * * * *"
             }
           ]
         }
@@ -66,7 +66,7 @@
         "specifyBody": "json",
         "jsonBody": "{}",
         "options": {
-          "timeout": 20000,
+          "timeout": 30000,
           "redirect": {
             "redirect": {
               "followRedirects": false
@@ -81,8 +81,8 @@
       }
     },
     {
-      "id": "1f2cc416-4d86-4cca-8daf-a417622cadc0",
-      "name": "保守版と新着情報を照合",
+      "id": "56277a63-f4a8-4db0-82c3-98a40c242361",
+      "name": "保守版・推奨ヘッダー・ASVS要件の差分を照合",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -90,7 +90,7 @@
         100
       ],
       "parameters": {
-        "jsCode": "function assessUpdates({feed,previous}) {\n  const known=new Set(previous?.advisories.map(row=>row.id) || []);\n  const added=feed.advisories.filter(row=>!known.has(row.id));\n  const messages=[];\n  if (feed.errors.length) messages.push('一部の公式情報を取得できませんでした。前回の正常時の情報と区別し、次回再確認します。');\n  if (feed.updateAvailable===true) messages.push('同じ系列の保守版が公開されています。更新PRのテスト結果を確認してください。');\n  if (feed.majorUpgradeAvailable===true) messages.push('新しいメジャー版があります。移行手順と拡張機能の互換性を別環境で確認してください。');\n  if (feed.asvs && previous?.asvs && previous.asvs.version!==feed.asvs.version)\n    messages.push('OWASP ASVSの版が変わりました。該当する診断項目・対策とテストを見直してください。');\n  if (added.length) messages.push((previous?'新しく確認した情報':'初回に取得した情報')+'が'+added.length+'件あります。対象バージョンと適用条件は公式情報で確認してください。');\n  const high=added.filter(item=>['high','critical'].includes(item.severity)).length;\n  return {newIds:added.map(row=>row.id),high, messages,\n    status:feed.errors.length?'partial':high?'priority':messages.length?'review':'checked'};\n}\nconst data=$input.first().json;\nreturn [{json:{id:data.id,review:assessUpdates(data)}}];"
+        "jsCode": "function chooseHeaders({active,covered,recommended}) {\n  const known=new Set([...covered,...active]);\n  const additions=recommended.filter(name=>!known.has(name)).sort();\n  const removed=[...known].filter(name=>!recommended.includes(name));\n  const hold=additions.length>8 || active.length+additions.length>64 || removed.length>5;\n  return {names:hold?active:[...active,...additions],added:hold?[]:additions,held:hold?additions:[],removed,hold};\n}\nfunction assessUpdates({feed,previous,active,covered}) {\n  const known=new Set(previous?.advisories.map(row=>row.id) || []);\n  const added=feed.advisories.filter(row=>!known.has(row.id));\n  const messages=[];\n  if (feed.errors.length) messages.push('一部の公式情報を取得できませんでした。前回の正常時の情報と区別し、次回再確認します。');\n  if (feed.updateAvailable===true) messages.push('同じ系列の保守版が公開されています。更新PRのテスト結果を確認してください。');\n  if (feed.majorUpgradeAvailable===true) messages.push('新しいメジャー版があります。移行手順と拡張機能の互換性を別環境で確認してください。');\n  if (feed.asvs && previous?.asvs && previous.asvs.version!==feed.asvs.version)\n    messages.push('OWASP ASVSの版が変わりました。該当する診断項目・対策とテストを見直してください。');\n  if (added.length) messages.push((previous?'新しく確認した情報':'初回に取得した情報')+'が'+added.length+'件あります。対象バージョンと適用条件は公式情報で確認してください。');\n  const high=added.filter(item=>['high','critical'].includes(item.severity)).length;\n  const catalog=feed.recommended && active && covered\n    ? chooseHeaders({active,covered,recommended:feed.recommended}) : null;\n  if (catalog?.added.length) messages.push('次回の診断から追加　'+catalog.added.join('、'));\n  if (catalog?.removed.length) messages.push('推奨一覧から外れた項目の確認が必要です。自動削除は行いません。');\n  if (catalog?.hold) messages.push('一覧の大幅な変更を保留しました。管理者が内容を確認してください。');\n  const delta=feed.requirements;\n  if (delta && (delta.added.length || delta.changed.length || delta.removed.length))\n    messages.push('ASVSに追加・改訂・削除があります。確認対象の要件番号を管理台帳に記録しました。');\n  return {newIds:added.map(row=>row.id),high,messages,...(catalog?{catalog}:{}),\n    status:feed.errors.length?'partial':high?'priority':messages.length?'review':'checked'};\n}\nconst data=$input.first().json;\nreturn [{json:{id:data.id,review:assessUpdates(data)}}];"
       }
     },
     {
@@ -118,7 +118,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ $json }}",
         "options": {
-          "timeout": 20000,
+          "timeout": 30000,
           "redirect": {
             "redirect": {
               "followRedirects": false
@@ -134,7 +134,7 @@
     }
   ],
   "connections": {
-    "6時間ごとに公式情報を確認": {
+    "毎時15分に公式情報を確認": {
       "main": [
         [
           {
@@ -160,14 +160,14 @@
       "main": [
         [
           {
-            "node": "保守版と新着情報を照合",
+            "node": "保守版・推奨ヘッダー・ASVS要件の差分を照合",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "保守版と新着情報を照合": {
+    "保守版・推奨ヘッダー・ASVS要件の差分を照合": {
       "main": [
         [
           {

@@ -32,11 +32,11 @@ function review(input) {
   return items[0].json;
 }
 
-test('the published workflow source uses a private startup hook and a six-hour Tokyo schedule', () => {
+test('the published workflow source uses a private startup hook and an hourly Tokyo schedule', () => {
   assert.equal(workflow.id,MAINTENANCE_ID);
   assert.equal(workflow.settings.timezone,'Asia/Tokyo');
   const timer = byType('scheduleTrigger'), hook = byType('webhook');
-  assert.deepEqual(timer.parameters.rule.interval,[{field:'cronExpression',expression:'15 0,6,12,18 * * *'}]);
+  assert.deepEqual(timer.parameters.rule.interval,[{field:'cronExpression',expression:'15 * * * *'}]);
   assert.equal(hook.parameters.path,MAINTENANCE_HOOK);
   assert.equal(hook.parameters.httpMethod,'POST');
   const next = node => {
@@ -73,7 +73,7 @@ test('the exported Code node separates maintenance, major migration, new notices
 
 test('public freshness reports no feed content and rejects future, malformed or expired check times', () => {
   assert.deepEqual(publicState(null,start),{state:'pending',checkedAt:null});
-  for (const [time,state] of [[start,'checked'],[start+6*hour,'checked'],[start+7*hour+1,'stale'],[start-1,'stale']]) {
+  for (const [time,state] of [[start,'checked'],[start+1.5*hour,'checked'],[start+1.5*hour+1,'stale'],[start-1,'stale']]) {
     assert.deepEqual(publicState({latest:{feed:feed(start)}},time),{state,checkedAt:new Date(start).toISOString()});
   }
   assert.equal(publicState({latest:{feed:feed(start,{checkedAt:'invalid'})}},start).state,'stale');

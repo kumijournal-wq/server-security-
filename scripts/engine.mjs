@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 const files = {
   evaluate:'../rules/evaluate.js', transport127:'../rules/transport127.js',
   page127:'../rules/page127.js', ops127:'../rules/ops127.js',
-  score127:'../rules/score127.js', makeReport127:'../rules/report127.js'
+  extended:'../rules/extended.js', score127:'../rules/score127.js', makeReport127:'../rules/report127.js'
 };
 const require = createRequire(import.meta.url);
 export function evaluate127(snapshot) {

@@ -719,6 +719,7 @@ footer {
   color: var(--muted);
   font-size: .88rem;
   line-height: 1.75;
+  overflow-wrap: anywhere;
 }
 
 .priority-empty {
@@ -771,6 +772,8 @@ footer {
 
 .tool-label {
   display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr);
   gap: .25rem;
   font-size: .79rem;
   color: var(--muted);
@@ -852,6 +855,17 @@ footer {
 
 .check summary::-webkit-details-marker {
   display: none;
+}
+
+.added-label {
+  display: inline-block;
+  color: var(--mint);
+  font-size: .78rem;
+  margin-right: .55rem;
+  border: 1px solid #376569;
+  border-radius: .23rem;
+  padding: .03rem .35rem;
+  vertical-align: .06rem;
 }
 
 .check summary:after {

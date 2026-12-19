@@ -354,10 +354,11 @@ test('internal HTTP handler validates shape/size and returns the n8n envelope', 
 });
 
 test('caps concurrent requests and frees the slot after an error', async () => {
-  let rejectRequest;
-  const server = makeCollector({limit: 1, inspect: () => new Promise((_, reject) => { rejectRequest = reject; })});
+  let started;
+  const inspected = new Promise(resolve => { started = resolve; });
+  const server = makeCollector({limit: 1, inspect: () => new Promise((_, reject) => { started(reject); })});
   const pending = call(server, JSON.stringify({url: page}));
-  await new Promise(resolve => setImmediate(resolve));
+  const rejectRequest = await inspected;
   assert.equal((await call(server, JSON.stringify({url: page}))).status, 429);
   rejectRequest(new Error('hidden'));
   assert.equal((await pending).body.error.code, 'INTERNAL_ERROR');

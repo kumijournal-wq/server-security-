@@ -12,7 +12,7 @@ COPY scripts/start.mjs scripts/cloudflare-gateway.mjs scripts/verify-container-p
 COPY web/server.mjs ./web/
 COPY workflows/site-check.json workflows/security-maintenance.json ./workflows/
 COPY hardening/*.js ./hardening/
-COPY security/*.mjs ./security/
+COPY security/*.mjs security/asvs-baseline.json ./security/
 
 USER node
 ENV PORT=8080 \

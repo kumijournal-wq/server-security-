@@ -61,7 +61,7 @@ def check_csv(data, report):
     assert data.startswith(codecs.BOM_UTF8) and data.endswith(b"\r\n")
     rows = list(csv.DictReader(io.StringIO(data.decode("utf-8-sig"), newline=""), strict=True))
     checks = report["checks"]
-    assert len(rows) == len(checks) == 127 and len(rows[0]) == 15
+    assert len(rows) == len(checks) == 127 + report["catalog"]["added"] and len(rows[0]) == 15
     output = io.StringIO(newline="")
     writer = csv.writer(output, quoting=csv.QUOTE_ALL)
     for index, (row, check) in enumerate(zip(rows, checks), 1):
@@ -78,6 +78,11 @@ def check_csv(data, report):
             writer.writerow(expected.keys())
         writer.writerow(expected.values())
     assert data == codecs.BOM_UTF8 + output.getvalue().encode(), "CSV encoding, quoting or line endings differ"
+
+
+def status_count(page, count):
+    page.locator("#export-csv").wait_for(state="visible")
+    return str(count) in page.locator("#export-csv").inner_text()
 
 
 def live_browser_report(expected_engine):
@@ -110,7 +115,13 @@ def live_browser_report(expected_engine):
         report = result["report"]
         assert result["ok"] and report["requestedUrl"] == TARGET and report["scope"] == "entry"
         assert report["pageFailure"] is None and report["pagesObserved"] >= 1 and report["score"] is not None
-        assert len({row["advice"] for row in report["checks"]}) == 127
+        count = 127 + report["catalog"]["added"]
+        assert count >= 129 and len({row["advice"] for row in report["checks"]}) == count
+        assert all(row["id"].startswith("oshp:") for row in report["checks"][127:])
+        assert status_count(page, count)
+        assert page.locator("#catalog-total").inner_text() == str(count)
+        page.locator("#item-list select").nth(1).select_option("added")
+        assert page.locator("#item-list .added-label:visible").count() == count - 127
         plan = result["hardening"]
         assert plan["version"] == 1
         assert {row["id"] for row in plan["actions"]} == {row["number"] for row in report["checks"] if row["status"] in ("warn", "fail")}
@@ -133,7 +144,7 @@ def live_browser_report(expected_engine):
         assert download.value.suggested_filename.endswith(".csv")
         data = download.value.path().read_bytes()
         check_csv(data, report)
-        print(f"Real HTTPS diagnosis and CSV: 127 rows, {len(data)} bytes, SHA256 {hashlib.sha256(data).hexdigest()}", flush=True)
+        print(f"Real HTTPS diagnosis and CSV: {count} rows, {len(data)} bytes, SHA256 {hashlib.sha256(data).hexdigest()}", flush=True)
         browser.close()
 
 

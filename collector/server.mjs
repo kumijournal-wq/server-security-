@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { readCatalog } from '../security/catalog.mjs';
 import { pathToFileURL } from 'node:url';
 import { ObservationError, observe } from './observe.mjs';
 
@@ -53,7 +54,7 @@ export function makeCollector({ inspect = observe, limit = 4 } = {}) {
       active++;
       started = true;
       const {url,scope}=await readInput(req);
-      const snapshot = await inspect(url,{scope});
+      const snapshot = await inspect(url,{scope,catalog:await readCatalog()});
       res.end(JSON.stringify({ ok: true, snapshot }));
     } catch (err) {
       const known = err instanceof ObservationError;

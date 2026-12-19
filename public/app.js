@@ -10,9 +10,11 @@
   const error = find("error");
   const results = find("results");
   const csvLink = find("export-csv");
+  const baseCount = 127;
   const statusNames = { pass: "良好", warn: "要確認", fail: "要改善", na: "対象外", unknown: "判定不能" };
   const filterOrder = ["all", "fail", "warn", "pass", "unknown", "na"];
   if (location.protocol === "file:") {
+    find("catalog-scope").textContent = "公開設定の基本127項目";
     find("target-hint").textContent = "「サンプル結果を見る」で、架空サイトの127項目を確認できます。URLを入力して診断するときは診断サービスを開いてください。";
   } else if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
     const ledger=document.createElement("a");
@@ -88,11 +90,36 @@
     return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(value) };
   }
 
+  // The live catalog can grow while the sample stays at its published size.
+  // A delayed metadata request must never overwrite a newer diagnosis.
+  let catalogRequest = 0;
+  let lastCatalogRequest = 0;
+  function displayCatalog({base, total, added, categories}) {
+    if (base !== baseCount || !Number.isSafeInteger(total) || total < base ||
+        added !== total - base || !Number.isInteger(categories) || categories < 1 || categories > total) return;
+    find("catalog-scope").textContent = added ? "基本" + base + "項目と追加" + added + "項目" : "公開設定の" + total + "項目";
+    find("catalog-total").textContent = total;
+    find("catalog-total-label").textContent = "診断項目";
+    find("catalog-categories").textContent = categories;
+    find("catalog-category-label").textContent = "分類";
+  }
+  async function refreshCatalog() {
+    if (lastCatalogRequest && (document.hidden || Date.now() - lastCatalogRequest < 15 * 60 * 1000)) return;
+    lastCatalogRequest = Date.now();
+    const request = ++catalogRequest;
+    try {
+      const catalog = await requestJson("/api/catalog", {}, 4500);
+      if (request === catalogRequest) displayCatalog(catalog);
+    } catch { /* Keep the base counts or the last live totals. Diagnosis remains available. */ }
+  }
   function validReport(payload) {
     const report = payload?.report ?? payload;
-    if (!report || !Array.isArray(report.checks) || report.mode !== "url-only" || report.edition !== 127 || report.checks.length !== 127 || typeof report.url !== "string" ||
-        !report.checks.every(check => check && Object.hasOwn(statusNames, check.status) &&
+    if (!report || !Array.isArray(report.checks) || report.mode !== "url-only" || report.edition !== baseCount || report.checks.length < baseCount || typeof report.url !== "string" ||
+        (report.catalog && report.catalog.added !== report.checks.length - baseCount) ||
+        !report.checks.every((check,index) => check && check.number === index + 1 && typeof check.id === "string" && check.id &&
+          (index < baseCount ? !check.id.startsWith("oshp:") : check.id.startsWith("oshp:")) && Object.hasOwn(statusNames, check.status) &&
           ["title", "category", "evidence", "advice"].every(key => typeof check[key] === "string")) ||
+        new Set(report.checks.map(check => check.id)).size !== report.checks.length ||
         !(report.score === null || (typeof report.score === "number" && report.score >= 0 && report.score <= 100)) ||
         !(report.grade === null || /^[A-E]$/.test(report.grade))) {
       throw new ReportError("結果の形式を読み取れませんでした。n8nに最新のワークフローが設定されているか確認してください。");
@@ -160,6 +187,7 @@
     let host = "";
     try { host = new URL(report.url).hostname.replace(/[^a-z0-9.-]/gi, "_").slice(0, 100); } catch { /* Optional filename component. */ }
     const stamp = timestamp.replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+    csvLink.textContent = "CSV出力（全" + report.checks.length + "項目）";
     csvLink.download = ["site-signal", demo ? "sample" : "report", host, stamp].filter(Boolean).join("-") + ".csv";
     csvLink.href = URL.createObjectURL(csv);
   }
@@ -172,6 +200,13 @@
     meta.append(dom("h3", "score-title", "総合評価"));
     const date = formatDate(report.checkedAt);
     if (date) meta.append(dom("p", "report-date", "診断日時　" + date));
+    if (report.catalog || report.checks.length > baseCount) {
+      const added = report.checks.length - baseCount;
+      const categories = new Set(report.checks.map(check => check.category)).size;
+      const updated = formatDate(report.catalog?.checkedAt);
+      meta.append(dom("p", "score-hint", "診断範囲　" + categories + "分類　基本" + baseCount + "項目 ＋ 追加" + added + "項目"));
+      if (updated) meta.append(dom("p", "score-hint", "追加項目の最終確認　" + updated));
+    }
     if (report.scope === "entry") {
       meta.append(dom("p", "scope-result score-hint", "入口診断　入力ページと、そこから直接参照する同一オリジンのCSS・Webマニフェスト各1件までが対象です。DNSSECの確認結果はNo.67に表示します。"));
     } else if (report.scope === "full") {
@@ -195,7 +230,9 @@
     const details = dom("details", "check");
     details.dataset.number = check.number;
     const heading = dom("summary");
-    heading.append(badge(check.status), dom("span", "", "No." + check.number + "　" + check.title));
+    const title = dom("span", "", "No." + check.number + "　" + check.title);
+    if (check.number > baseCount) title.prepend(dom("span", "added-label", "追加"));
+    heading.append(badge(check.status), title);
     details.append(heading);
     const body = dom("dl");
     const add = (label, content) => body.append(dom("dt", "", label), dom("dd", "", content));
@@ -216,7 +253,7 @@
   function buildChecks(checks, state, sampleRevision) {
     const section = dom("section", "report-section");
     section.id = "item-list";
-    section.append(dom("h3", "", "127項目の判定と対策"));
+    section.append(dom("h3", "", checks.length + "項目の判定と対策"));
     const controls = dom("div","list-tools");
     const makeSelect = (name,options,initial) => {
       const label = dom("label","tool-label",name);
@@ -229,12 +266,13 @@
     };
     const categories = [...new Set(checks.map(check => check.category))];
     const category = makeSelect("分類",[["all","すべての分類"],...categories.map(c=>[c,c])],state.category);
-    const ranges=[["all","全127項目"]];
+    const ranges=[["all","全"+checks.length+"項目"]];
+    if (checks.length > baseCount) ranges.push(["added","追加項目のみ（"+(checks.length-baseCount)+"件）"]);
     if (sampleRevision>=5) ranges.push(["review21","前回判定不能だった21項目"]);
     if (sampleRevision>=4) ranges.push(["review25",sampleRevision>=5 ? "v3で判定不能だった25項目" : "前回判定不能だった25項目"]);
     if (sampleRevision>=3) ranges.push(["review30",sampleRevision>=4 ? "v2で判定不能だった30項目" : "前回判定不能だった30項目"]);
-    ranges.push(["review","初版で判定不能だった35項目"]);
-    const comparison = sampleRevision>=2 ? makeSelect("表示する項目",ranges,"all") : null;
+    if (sampleRevision>=2) ranges.push(["review","初版で判定不能だった35項目"]);
+    const comparison = ranges.length>1 ? makeSelect("表示する項目",ranges,"all") : null;
     const searchLabel=dom("label","tool-label","番号・項目名で検索");
     const search=dom("input"); search.type="search"; search.placeholder="例　61、Cookie"; search.value=state.query; searchLabel.append(search);
     const expand=dom("button","outline","表示中の対策をすべて開く"); expand.type="button";
@@ -266,7 +304,7 @@
       const query=state.query.trim().toLowerCase().normalize("NFKC");
       rows.forEach((row,c)=>{
         const searchOk = /^\d+$/.test(query) ? Number(query)===c.number : (c.title+" "+c.category+" "+c.advice).toLowerCase().normalize("NFKC").includes(query);
-        const included = !selection || selection.has(c.number);
+        const included = comparison?.value==="added" ? c.number>baseCount : !selection || selection.has(c.number);
         if (included) {currentCounts.all++; currentCounts[c.status]++;}
         row.hidden = !(included && searchOk && (state.status==="all" || c.status===state.status) && (state.category==="all" || c.category===state.category));
         if(!row.hidden) {shown.add(c.category); total++;}
@@ -352,10 +390,13 @@
     if (!before || before.requestedUrl !== after.requestedUrl || before.url !== after.url ||
         before.scope !== after.scope || before.revision !== after.revision || before.pageFailure || after.pageFailure)
       return "取得先や診断条件が変わったため、前回との比較は保留しました。";
-    const changes=[],regressions=[],pending=[];
-    const prior=new Map(before.checks.map(row=>[row.number,row.status]));
+    const changes=[],regressions=[],pending=[],added=[];
+    // Additional items can move to another number when the catalog changes.
+    const prior=new Map(before.checks.map(row=>[row.id,row.status]));
     for (const row of after.checks) {
-      const prev=prior.get(row.number);
+      if (!prior.has(row.id)) { added.push(row.number); continue; }
+      const prev=prior.get(row.id);
+      prior.delete(row.id);
       if (["fail","warn"].includes(prev)) {
         if (row.status==="pass") changes.push(row.number);
         if (["unknown","na"].includes(row.status)) pending.push(row.number);
@@ -364,7 +405,9 @@
           (prev==="warn" && row.status==="fail")) regressions.push(row.number);
     }
     const count=ids=>ids.length+"件"+(ids.length?"（項目 "+ids.join("・")+"）":"");
-    return "前回から良好になった項目 "+count(changes)+" ／ 判定が悪化 "+count(regressions)+" ／ 修正候補のうち再確認できなかった項目 "+count(pending);
+    return "前回から良好になった項目 "+count(changes)+" ／ 判定が悪化 "+count(regressions)+" ／ 修正候補のうち再確認できなかった項目 "+count(pending)
+      + (added.length ? " ／ 今回新たに診断した項目 "+count(added) : "")
+      + (prior.size ? " ／ 今回の診断から外れた項目 "+prior.size+"件" : "");
   }
 
   function buildAgent(report, demo, before) {
@@ -435,12 +478,17 @@
     const state = {status:"all",category:"all",query:""};
     const details=buildChecks(report.checks,state,demo ? report.revision : 0);
     const note=dom("p","review-note","採点対象は、公開情報から判定できた項目です。「判定不能」の項目を開くと、確認できなかった理由と対策を表示します。");
+    if (!demo) {
+      catalogRequest++;
+      displayCatalog({base:baseCount,total:report.checks.length,added:report.checks.length-baseCount,
+        categories:new Set(report.checks.map(check => check.category)).size});
+    }
     if (engine === "shared") {
-      note.prepend("n8nの起動中に、同じ127項目の判定ルールでこのURLを診断しました。");
+      note.prepend("n8nの起動中に、同じ判定ルールで"+report.checks.length+"項目を診断しました。");
     }
     find("result-target").textContent = report.url;
     find("report-body").replaceChildren(buildPriorities(report, details.openCheck), buildAgent(report,demo,before), buildSummary(report), note, details.section);
-    find("result-title").textContent = demo ? "サンプル診断結果" : "診断結果";
+    find("result-title").textContent = demo ? "サンプル診断結果（"+report.checks.length+"項目）" : "診断結果";
     document.title = (demo ? "サンプル診断結果" : "診断結果") + " | Site Signal";
     prepareCsv(report, demo);
     results.hidden = false;
@@ -495,6 +543,10 @@
   input.addEventListener("input", clearError);
   // Only accept clicks after the form can submit the URL through the diagnostic API.
   setBusy(false);
+  if (location.protocol !== "file:") {
+    refreshCatalog();
+    document.addEventListener("visibilitychange", refreshCatalog);
+  }
   find("print").addEventListener("click", () => window.print());
   window.addEventListener("beforeprint", () => {
     previouslyOpen = [...results.querySelectorAll("details")].map(row => [row, row.open]);

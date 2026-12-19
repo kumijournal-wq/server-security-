@@ -12,8 +12,10 @@ async function post(path,body,headers={}) {
 function verifyReport(report) {
   assert.equal(report.mode,'url-only');
   assert.equal(report.revision,5);
-  assert.deepEqual(report.checks.map(item=>item.number),Array.from({length:127},(_,i)=>i+1));
-  assert.equal(new Set(report.checks.map(item=>item.advice)).size,127);
+  const count=127+(report.catalog?.added??0);
+  assert.equal(new Set(report.checks.map(row=>row.id)).size,count);
+  assert.deepEqual(report.checks.map(item=>item.number),Array.from({length:count},(_,i)=>i+1));
+  assert.equal(new Set(report.checks.map(item=>item.advice)).size,count);
   for (const item of report.checks) {
     assert.ok(item.evidence?.trim() && item.advice?.trim());
     assert.ok(item.source==='auto' && !item.question);
@@ -22,7 +24,7 @@ function verifyReport(report) {
     assert.equal(report.summary[key],report.checks.filter(item=>item.status===key).length);
   }
   const {assessed,unknown,notApplicable}=report.coverage;
-  assert.equal(assessed+unknown+notApplicable,127);
+  assert.equal(assessed+unknown+notApplicable,count);
   if (report.pageFailure) assert.equal(report.score,null);
 }
 const health=await (await fetch(portal+'/health')).json();

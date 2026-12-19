@@ -3,11 +3,14 @@ function buildHardeningPlan(report) {
   const priorities = { high: '高', medium: '中', low: '低' };
   const ranking = ['high', 'medium', 'low'];
   const checks = report?.checks;
-  if (report?.edition !== 127 || report.revision !== 5 || !Array.isArray(checks) || checks.length !== 127 ||
-      checks.some(row => !Number.isInteger(row?.number) || row.number < 1 || row.number > 127 ||
+  if (report?.edition !== 127 || report.revision !== 5 || !Array.isArray(checks) || checks.length < 127 || checks.length > 191 ||
+      (checks.length > 127 && report.catalog?.added !== checks.length-127) ||
+      checks.some(row=>typeof row?.id !== "string" || !row.id || (row.number>127 ? !/^oshp:[a-z][a-z0-9-]{0,63}$/.test(row.id) : row.id.startsWith("oshp:"))) ||
+      new Set(checks.map(row=>row?.id)).size!==checks.length ||
+      checks.some(row => !Number.isInteger(row?.number) || row.number < 1 || row.number > checks.length ||
         !ranking.includes(row.priority) || !['pass', 'warn', 'fail', 'na', 'unknown'].includes(row.status) ||
         [row.title, row.evidence, row.advice].some(value => typeof value !== 'string' || !value.trim())) ||
-      new Set(checks.map(row => row.number)).size !== 127) {
+      new Set(checks.map(row => row.number)).size !== checks.length) {
     throw new Error('127項目の診断結果とルールの版を確認してください。');
   }
   const rows = new Map(checks.map(row => [row.number, row]));
@@ -76,6 +79,15 @@ function buildHardeningPlan(report) {
     for (const number of numbers) steps.set(number, {verify, rollback});
   }
   if (steps.size !== 127) throw new Error('項目別の検証手順を確認してください。');
+
+  for (const row of checks.filter(row=>row.number>127)) {
+    const verify=row.id==='oshp:clear-site-data'
+      ?'テストアカウントで通常の閲覧とログアウト時の保存状態を比較し、意図したデータだけが消えるか確認します。'
+      :row.id==='oshp:x-dns-prefetch-control'
+        ?'対応ブラウザでページ表示と先読みの挙動を比べます。外部リンクが引き続き使えるか確認します。'
+        :'OWASPの適用条件を確認し、対象の応答と通常ページの宣言、画面表示を比較します。';
+    steps.set(row.number,{verify,rollback:'変更したヘッダーを以前の設定に戻し、配信元とCDNの両方で確認します。'+(row.id==='oshp:clear-site-data'?'消去済みのデータはこの操作では復旧しません。':'')});
+  }
 
   // Report strings are plain text only. Never interpolate any report value into a file.
   const plain = value => value.slice(0, 800).replace(/[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]+/g, ' ')

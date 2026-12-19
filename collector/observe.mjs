@@ -9,6 +9,7 @@ import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { summarizeHtml, summarizeOAuthRedirect } from './page127.mjs';
 import { observeDns, summarizeOpsHeaders } from './dns127.mjs';
+import { observeCatalog } from '../security/catalog.mjs';
 import { extraHeaderSnapshot } from './headers127.mjs';
 import { isIP } from 'node:net';
 import { isPublicAddress } from './public-address.mjs';
@@ -285,7 +286,7 @@ function sameSiteRedirect(page,raw) {
 }
 
 export async function observe(input, {
-  resolve=resolveHost, request=singleGet, mailDns=observeDns, head=httpEntryHead,
+  catalog, resolve=resolveHost, request=singleGet, mailDns=observeDns, head=httpEntryHead,
   entryDnssec=process.env.SITE_CHECK_DNSSEC_RESOLVER==='cloudflare',
   policy=readSecurityPolicy, manifest=readManifest, guidance=readPublicGuidance, dnssec=observeDnssec, assets=inspectDeclaredAssets, stylesheet=observeStylesheet, scope='full', timeout=18000, now=()=>new Date(),
 }={}) {
@@ -339,6 +340,7 @@ export async function observe(input, {
       ...(oauthRedirect?{oauthRedirect}:{}),pageFailure:{code:failure.code,message:failure.message}};
   }
 
+  if (catalog) snapshot.extensions=observeCatalog(catalog,failure?null:raw.headers);
   const aux=budget(4200);
   const cssResponse=!failure && raw?.cssPath
     ? stylesheet(current,address,aux,raw.cssPath).catch(()=>null) : null;

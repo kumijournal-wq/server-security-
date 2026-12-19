@@ -18,4 +18,5 @@
 !scripts/startup-diagnosis.mjs
 !workflows/security-maintenance.json
 !security/*.mjs
+!security/asvs-baseline.json
 !hardening/*.js

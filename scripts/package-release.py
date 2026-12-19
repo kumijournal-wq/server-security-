@@ -53,7 +53,7 @@ def source_paths():
     )}
     for pattern in (
         "collector/*.mjs", "fixtures/*.json", "fixtures/*.mjs", "public/*.html", "public/*.js", "public/*.css",
-        "rules/*.js", "hardening/*.js", "security/*.mjs", "scripts/*.mjs", "tests/*.test.mjs", "web/*.mjs", "workflows/*.json",
+        "rules/*.js", "hardening/*.js", "security/*.mjs", "security/asvs-baseline.json", "scripts/*.mjs", "tests/*.test.mjs", "web/*.mjs", "workflows/*.json",
     ):
         paths.update(p.relative_to(ROOT) for p in ROOT.glob(pattern) if not p.name.startswith("."))
     return sorted(paths)

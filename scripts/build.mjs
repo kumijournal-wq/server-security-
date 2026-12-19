@@ -45,7 +45,7 @@ return [{json:{ok:false,error:{code:'COLLECTOR_UNAVAILABLE',message:'取得サ�
 ];
 const edge = name => [{node:name,type:'main',index:0}];
 const connections = Object.fromEntries([[hook,[edge(route)]],[route,[edge(fixture),edge(observe)]],[fixture,[edge(rate)]],[observe,[edge(rate)]],[rate,[edge(harden)]],[harden,[edge(respond)]]].map(([key,main])=>[key,{main}]));
-const workflow = {name:'Site Signal | URL自動診断 127項目 v5',id:WORKFLOW_ID,versionId:uuid(JSON.stringify(nodes)),active:false,nodes,connections,settings:{executionOrder:'v1',saveDataErrorExecution:'none',saveDataSuccessExecution:'none',saveManualExecutions:false,saveExecutionProgress:false},pinData:{}};
+const workflow = {name:'Site Signal | URL自動診断 基本127項目＋自動更新 v5',id:WORKFLOW_ID,versionId:uuid(JSON.stringify(nodes)),active:false,nodes,connections,settings:{executionOrder:'v1',saveDataErrorExecution:'none',saveDataSuccessExecution:'none',saveManualExecutions:false,saveExecutionProgress:false},pinData:{}};
 const report = withHardening(evaluate127(sample));
 const maintenance=buildMaintenance({node,uuid,edge});
 await writeFile(join(base,'workflows/security-maintenance.json'),JSON.stringify(maintenance,null,2)+'\n');

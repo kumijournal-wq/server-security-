@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { readCatalog, catalogSummary } from '../security/catalog.mjs';
 import { renderLedger } from '../security/ledger.mjs';
 
 const assets = new Map([
@@ -28,6 +29,12 @@ export async function serveStatic(req, res, headers = responseHeaders) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
   // Shared links may carry tracking parameters. All other routes require an exact match.
   const path = req.url.startsWith('/?') || req.url.startsWith('/index.html?') ? '/' : req.url;
+  if (path==='/api/catalog') {
+    const body=JSON.stringify(catalogSummary(await readCatalog()));
+    res.writeHead(200,{...headers,'Content-Type':'application/json; charset=utf-8','Content-Length':Buffer.byteLength(body)});
+    res.end(req.method==='HEAD' ? undefined : body);
+    return true;
+  }
   const asset = assets.get(path);
   if (!asset) return false;
   const [name, type] = asset;
@@ -50,13 +57,13 @@ function send(res, status, data, type='application/json; charset=utf-8') {
   res.end(typeof data === 'string' || Buffer.isBuffer(data) ? data : JSON.stringify(data));
 }
 function fail(res, status, code, message) { send(res,status,{ok:false,error:{code,message}}); }
-async function readJson(req) {
-  if (Number(req.headers['content-length']) > 4096) throw Error('size');
+async function readJson(req, maxBytes = 4096) {
+  if (Number(req.headers['content-length']) > maxBytes) throw Error('size');
   const parts = [];
   let length=0;
   for await (const part of req) {
     length+=part.length;
-    if (length>4096) throw Error('size');
+    if (length>maxBytes) throw Error('size');
     parts.push(part);
   }
   return JSON.parse(Buffer.concat(parts).toString('utf8'));
@@ -79,7 +86,7 @@ export function createGateway({port=WEB_PORT, callWebhook=fetch, isReady=()=>tru
           req.headers['content-type']?.split(';')[0]!=='application/json')
         return fail(res,403,'PRIVATE','専用ワークフローから実行してください。');
       try {
-        const input=await readJson(req);
+        const input=await readJson(req, 32768);
         const result=req.url==='/internal/updates/collect' ? await maintenance.begin()
           : req.url==='/internal/updates/commit' ? await maintenance.commit(input) : null;
         return result ? send(res,200,result) : fail(res,409,'NO_UPDATE','記録対象を確認してください。');

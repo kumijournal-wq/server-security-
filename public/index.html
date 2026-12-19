@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0a1220">
   <title>Site Signal | Webサイトのセキュリティ設定診断</title>
-  <meta name="description" content="Webサイトの公開設定を13分類・127項目で点検し、根拠と対策を表示します。">
+  <meta name="description" content="Webサイトの公開設定を基本127項目と追加項目で点検し、根拠と対策を表示します。">
   <link rel="stylesheet" href="./style.css">
   <script src="./app.js" defer></script>
 </head>
@@ -21,7 +21,7 @@
     <section class="intro" aria-labelledby="title">
       <div class="intro-copy">
         <h1 id="title">Webサイトの<br><span>セキュリティ診断</span></h1>
-        <p class="lead">URLを入力すると、公開設定を127項目で診断。優先対策を確認し、修正案と検証手順を保存できます。</p>
+        <p class="lead">URLを入力すると、<span id="catalog-scope">基本127項目と更新分</span>を診断。優先対策を確認し、修正案と検証手順を保存できます。</p>
         <section id="entry" class="form-card" aria-labelledby="form-title">
           <h2 id="form-title"><label for="target">診断するURL</label></h2>
           <form id="check-form" novalidate>
@@ -39,8 +39,8 @@
       <figure class="signal">
         <div class="signal-art" aria-hidden="true"><canvas id="signal-wave"></canvas></div>
         <figcaption class="signal-foot">
-          <div class="metric"><strong>127</strong><span>診断項目</span></div>
-          <div class="metric"><strong>13</strong><span>分類</span></div>
+          <div class="metric"><strong id="catalog-total">127</strong><span id="catalog-total-label">基本項目</span></div>
+          <div class="metric"><strong id="catalog-categories">13</strong><span id="catalog-category-label">基本分類</span></div>
           <button type="button" id="sample" class="sample-button" disabled>サンプル結果を見る<span aria-hidden="true">↗</span></button>
         </figcaption>
       </figure>
