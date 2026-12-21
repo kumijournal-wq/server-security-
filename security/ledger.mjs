@@ -90,7 +90,7 @@ export function renderLedger({summary,latest,complete,history,catalog,asvs}) {
     '<ul>'+list([['追加',asvs.added],['改訂',asvs.changed],['削除候補',asvs.removed]].map(([key,ids])=>key+' '+ids.length+'件　'+ids.join('、')))+'</ul>':'<p>正式版の要件を確認中です。</p>';
   return '<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
     '<title>セキュリティ更新管理 | Site Signal</title><link rel="stylesheet" href="/style.css">'+
-    '<main class="shell maintenance"><a href="/">← Site Signal</a><h2>セキュリティ更新管理</h2>'+
+    '<main class="shell maintenance"><a href="/">← Site Signal</a>　<a href="/vulnerabilities">脆弱性情報管理</a><h2>セキュリティ更新管理</h2>'+
     '<p>n8n が起動時と毎時15分に確認します（日本時間）。</p><h3>'+esc(label[summary.state])+'　'+date(summary.checkedAt)+'</h3>'+
     '<p>全情報を取得できた最終日時　'+date(complete?.checkedAt)+'</p><ul>'+list([...(feed?.errors||[]),...(latest?.review.messages||[])])+'</ul>'+
     (feed?.backups?.length?'<p>公式の予備配信を使用　'+esc(feed.backups.join('、'))+'</p>':'')+

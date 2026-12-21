@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <link rel="icon" href="data:,">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a1220">
+  <meta name="robots" content="noindex,nofollow">
+  <title>登録資産・脆弱性情報 | Site Signal</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/vulnerabilities.css">
+  <script src="/vulnerabilities.js" defer></script>
+</head>
+<body class="vuln">
+  <a class="skip" href="#main">本文へ移動</a>
+  <header class="masthead"><div class="shell topbar">
+    <a href="/" class="brand" aria-label="Site Signal トップ"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Site Signal</a>
+    <nav aria-label="メインメニュー">
+      <a href="/">URL診断</a>
+      <a id="maintenance" href="/maintenance" hidden>更新管理</a>
+      <button id="logout" class="outline" type="button" hidden>ログアウト</button>
+    </nav>
+  </div></header>
+  <main class="shell" id="main">
+    <p id="message" class="feedback" role="status"></p>
+    <p id="warning" class="error" role="alert" hidden></p>
+    <div id="gate" class="intro">
+      <div class="intro-copy">
+        <h1>登録資産の<br><span>脆弱性情報</span></h1>
+        <p class="lead">利用中の製品とバージョンに関するお知らせを、対応が必要な順に確認できます。</p>
+      </div>
+      <form id="login" autocomplete="off">
+        <h2>ログイン</h2>
+        <p class="v-help">契約者または管理者に発行されたトークンを入力してください。</p>
+        <label for="access">アクセストークン</label>
+        <input id="access" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" maxlength="2048" required aria-describedby="access-hint">
+        <button id="enter" class="primary" type="submit">開く</button>
+        <p class="v-help" id="access-hint">ログアウト、画面の再読み込み、ページの移動で入力情報を消去します。</p>
+        <noscript>表示にはJavaScriptが必要です。</noscript>
+      </form>
+    </div>
+    <section id="dashboard" aria-labelledby="heading" hidden>
+      <div class="v-toolbar">
+        <div>
+          <p id="account"></p>
+          <h1 id="heading" tabindex="-1"></h1>
+        </div>
+        <div class="v-actions">
+          <button type="button" class="outline" id="refresh">再読み込み</button>
+          <button type="button" class="primary" id="sync" hidden>手動同期</button>
+          <button type="button" class="outline" id="csv" hidden>CSV出力</button>
+          <button type="button" class="outline" id="print" hidden>印刷・PDF保存</button>
+        </div>
+      </div>
+      <section id="summary" aria-label="確認結果の集計"></section>
+      <div id="navigation" role="group" aria-label="表示内容"></div>
+      <section id="content" tabindex="-1" aria-label="詳細"></section>
+      <aside class="v-citations" aria-label="データの出典">
+        <p>公式情報をもとに、対象製品と対応方針を整理して表示しています。NVDは初回同期の直近24時間からの差分を取り込み、KEV関連の情報も追加で照合します。JVNは最新500件が対象です。過去の情報をすべて網羅するものではありません。</p>
+        <p>出典　<a rel="noopener noreferrer" target="_blank" href="https://nvd.nist.gov/">NIST NVD</a> ／ <a rel="noopener noreferrer" target="_blank" href="https://jvndb.jvn.jp/">JVN iPedia</a> ／ <a rel="noopener noreferrer" target="_blank" href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog">CISA KEV</a></p>
+        <p lang="en">This product uses data from the NVD API but is not endorsed or certified by the NVD.</p>
+      </aside>
+    </section>
+    <p class="service-note">本サービスは、確認時点で公開されている既知の脆弱性情報および取得可能な情報に基づき、セキュリティ上のリスクを評価するものです。すべての脆弱性の検出、未知の脆弱性への対応、不正アクセスや情報漏洩の完全な防止を保証するものではありません。</p>
+  </main>
+  <footer><div class="shell footer-inner"><span class="footer-brand">Site Signal</span><span>Powered by n8n</span></div></footer>
+</body>
+</html>

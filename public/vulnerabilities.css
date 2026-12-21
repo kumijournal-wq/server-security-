@@ -1,0 +1,160 @@
+/* Shared with the existing Site Signal header, controls and print theme. */
+.vuln main { overflow-wrap: anywhere; padding-top: 2rem; }
+.vuln .v-row>span,.vuln .v-line>*,.vuln .v-title>* { min-width: 0; max-width: 100%; }
+.vuln nav { align-items: center; }
+.vuln nav button { font-size: .8rem; }
+.vuln button { overflow-wrap: anywhere; transition: border-color .12s, background-color .12s; }
+.vuln button:disabled { cursor: wait; }
+.vuln [inert] { opacity: .72; }
+.vuln h2 { font-size: clamp(1.16rem,2.3vw,1.42rem); letter-spacing: -.025em; }
+.vuln h3,.vuln h4 { font-size: 1.04rem; line-height: 1.55; }
+.vuln label { font-weight: 600; color: var(--muted); font-size: .86rem; }
+.vuln input,.vuln select,.vuln textarea {
+  width: 100%; min-width: 0; font: inherit; font-size: 1rem; font-weight: 400;
+  color: var(--ink); background: var(--ground); border-radius: .32rem;
+  border: 1px solid #40596c; padding: .62rem .72rem; margin-top: .3rem;
+}
+.vuln textarea { min-height: 6rem; resize: vertical; }
+.vuln .primary,.vuln .outline { min-height: 2.65rem; }
+.vuln .primary { font-size: .92rem; }
+.vuln #dashboard .primary:after { content: none; }
+.vuln .v-help,.vuln .v-alert,.vuln .v-citations {
+  color: var(--muted); font-size: .84rem; line-height: 1.72;
+}
+.vuln .v-alert { color: #ffcd8d; margin-top: .55rem; }
+.vuln .v-plain,.vuln .v-fields dd { white-space: pre-line; }
+.vuln .v-mono { font-family: var(--mono); font-size: .82rem; color: var(--mint); }
+.vuln .v-citations { border-top: 1px solid var(--line); margin-top: 2rem; padding-top: 1rem; }
+.vuln a { text-underline-offset: .2em; }
+.vuln main a { color: var(--mint); }
+#message:not(:empty),#warning:not([hidden]) { margin: 0 0 1rem; }
+#login,#summary {
+  border: 1px solid #315669; border-radius: .55rem;
+  background: linear-gradient(128deg,#102a34,#101e2f 68%);
+  padding: clamp(1.1rem,3.2vw,2rem);
+}
+#login { max-width: 30rem; justify-self: center; }
+#login label { display: block; margin-top: 1rem; }
+#login input,#login .primary { min-height: 3rem; }
+#login .primary { margin: .9rem 0; width: 100%; }
+#account { font-size: .87rem; color: var(--mint); font-weight: 610; }
+#heading { font-size: clamp(1.55rem,3.2vw,2.35rem); line-height: 1.45; }
+.v-toolbar,.v-line,.v-actions,.v-meta,#navigation {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .55rem;
+}
+.v-toolbar { justify-content: space-between; gap: .9rem; margin-bottom: 1.25rem; }
+.v-meta { gap: .4rem 1rem; align-items: center; }
+.v-metrics {
+  display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 1.4rem;
+  margin: 1.2rem 0; padding: 1.25rem 0;
+  border-block: 1px solid #315064;
+}
+.v-metrics div { display: flex; flex-direction: column; justify-content: space-between; }
+.v-metrics div+div { border-left: 1px solid #365161; padding-left: clamp(1rem,2.6vw,2rem); }
+.v-metrics strong { font: 650 clamp(1.7rem,4vw,2.4rem)/1.1 var(--mono); color: var(--mint); margin-top: .3rem; }
+.v-metrics span,.v-level { color: var(--muted); font-size: .84rem; }
+.v-level { font-family: var(--mono); color: var(--ink); }
+.v-level+.v-level { border-left: 1px solid #446074; padding-left: .65rem; }
+#navigation { border-bottom: 1px solid var(--line); gap: .2rem 1.55rem; margin: 1.75rem 0 1.4rem; }
+.v-tab {
+  padding: .65rem .1rem; font-size: .92rem; font-weight: 600; color: var(--muted);
+  background: none; border: 0; border-bottom: 3px solid transparent;
+}
+.v-tab:hover,.v-tab[aria-pressed=true] { color: var(--mint); }
+.v-tab[aria-pressed=true] { border-color: var(--mint); }
+#content { font-size: .92rem; }
+#content h2,#content .v-block,#content .v-card,#content .v-sources { margin-top: 1rem; }
+#content h2 { margin-bottom: .6rem; }
+#content .v-views { margin: .8rem 0 1.1rem; }
+#content .list-tools {
+  display: grid; grid-template-columns: minmax(7rem,.65fr) minmax(9rem,1fr) minmax(11rem,1.5fr) auto;
+  margin-bottom: 1.1rem;
+}
+#content .list-tools .tool-label { gap: .05rem; }
+#content .list-tools select,#content .list-tools input,#content .list-tools button { height: 2.95rem; }
+#content .list-tools select { padding-block: .45rem; }
+.v-card,.v-block {
+  padding: clamp(.95rem,2.3vw,1.4rem);
+  border-radius: .5rem; background: var(--panel);
+  border: 1px solid var(--line);
+}
+.v-card>*+*,.v-block>*+* { margin-top: .75rem; }
+.v-card .v-help+.v-help { margin-top: .25rem; }
+.v-block .v-card { background: var(--ground); }
+.v-list { margin: .8rem 0; }
+.v-row {
+  width: 100%; display: grid; grid-template-columns: minmax(11rem, .52fr) minmax(0,1.65fr) minmax(9rem,.44fr) 1rem;
+  align-items: center; text-align: left; gap: 1rem; padding: 1rem;
+  border: 1px solid var(--line); border-bottom: 0; background: var(--panel);
+}
+.v-row:first-child { border-radius: .5rem .5rem 0 0; }
+.v-row:last-child { border-bottom: 1px solid var(--line); border-radius: 0 0 .5rem .5rem; }
+.v-row:only-child { border-radius: .5rem; }
+.v-row:after { content: "›"; justify-self: end; color: var(--mint); font-size: 1.5rem; }
+.v-row:hover { background: var(--paper); }
+.v-row .v-id,.v-row .v-row-info,.v-row .v-title { display: flex; gap: .2rem .4rem; align-items: start; flex-wrap: wrap; }
+.v-row .v-title { flex-direction: column; }
+.v-row .v-id .v-mono,.v-row .v-row-info .v-help:last-child { flex-basis: 100%; }
+.v-pager { justify-content: center; }
+.v-fields {
+  display: grid; grid-template-columns: minmax(8rem,20%) minmax(0,1fr);
+  gap: 0 1rem; margin-bottom: .3rem;
+}
+.v-fields dt,.v-fields dd { margin: 0; padding: .54rem 0; border-top: 1px solid var(--line); }
+.v-fields dt { color: var(--muted); font-size: .86rem; }
+.v-refs { display: flex; flex-direction: column; align-items: start; gap: .4rem; }
+.v-refs a { max-width: 100%; }
+.v-edit { display: grid; gap: .78rem; margin: .85rem 0 .5rem; }
+.v-edit button { justify-self: start; }
+.v-extras { padding-top: .7rem; border-top: 1px solid var(--line); }
+.v-extras summary { color: var(--mint); cursor: pointer; font-weight: 630; }
+.v-extras[open] summary { margin-bottom: .7rem; }
+.v-log,.v-assets { list-style: none; padding: 0; margin-bottom: 0; }
+.v-log li,.v-assets li { padding: .7rem 0; border-top: 1px solid var(--line); }
+.v-log li { display: grid; grid-template-columns: 10rem 1fr 1fr 2fr; gap: .7rem; }
+.v-log time { color: var(--muted); }
+.v-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1rem; }
+.v-grid .v-line { justify-content: space-between; }
+@media (max-width: 760px) {
+  .vuln .topbar { height: auto; padding-block: .9rem; flex-wrap: wrap; }
+  .vuln nav { gap: .85rem; }
+  .vuln nav .outline { padding: .35rem .5rem; min-height: 2.2rem; }
+  .vuln main { padding-top: 1.25rem; }
+  #gate { padding-top: 1rem; }
+  #login { width: 100%; max-width: none; }
+  .v-grid { grid-template-columns: minmax(0,1fr); gap: 0; }
+  .v-metrics,#content .list-tools { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .v-metrics { gap: .9rem; }
+  .v-metrics div:nth-child(odd) { border: none; padding-left: 0; }
+  #navigation { gap: .1rem .8rem; }
+  .v-tab { font-size: .85rem; }
+  .v-row { grid-template-columns: minmax(0,1fr) 1rem; gap: .5rem; }
+  .v-row .v-id,.v-row .v-title,.v-row .v-row-info { grid-column: 1; }
+  .v-row .v-id .v-mono,.v-row .v-row-info .v-help:last-child { flex-basis: auto; }
+  .v-row:after { grid-column: 2; grid-row: 1 / 4; }
+  .v-log li { grid-template-columns: 1fr 1fr; }
+  .v-log li span:last-child { grid-column: 1/-1; }
+  .v-fields { grid-template-columns: minmax(0,1fr); }
+  .v-fields dd { padding-top: 0; border-top: none; }
+  .v-fields dt { padding-bottom: .12rem; }
+}
+@media (max-width:520px) {
+  #content .list-tools label:nth-child(3) { grid-column: 1/-1; }
+  #content .list-tools button { grid-column: 1/-1; }
+  #content .v-actions { width: 100%; }
+  .v-actions .outline { padding: .5rem .65rem; }
+}
+@media print {
+  .vuln { --panel:white; }
+  .vuln main { padding-top: 0; }
+  #navigation,.v-actions,#message,#warning,#gate,.administrator #dashboard { display: none!important; }
+  #summary { background: white; padding: .6rem; }
+  .v-card,.v-fields dt,.v-fields dd,.vuln .v-alert,.v-level { background: white; color: black; }
+  .v-fields dt,.v-fields dd { padding-block: .22rem; }
+  .v-block,.v-card { padding: .6rem; }
+  .v-card,.v-metrics,.vuln .v-citations { break-inside: avoid; }
+  .v-metrics { margin-block: .5rem; padding-block: .5rem; }
+  .vuln h2,.vuln h3,.vuln h4 { break-after: avoid; }
+  .vuln .v-refs a { font-size: 0; }
+  .vuln .v-refs a:after { font-size: .92rem; content: attr(href); }
+}

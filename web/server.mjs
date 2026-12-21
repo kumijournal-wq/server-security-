@@ -69,11 +69,15 @@ async function readJson(req, maxBytes = 4096) {
   return JSON.parse(Buffer.concat(parts).toString('utf8'));
 }
 
-export function createGateway({port=WEB_PORT, callWebhook=fetch, isReady=()=>true, hosted=null, maintenance=null}={}) {
+export function createGateway({port=WEB_PORT, callWebhook=fetch, isReady=()=>true, hosted=null, maintenance=null, vulnerability=null, enablePrivate=()=>Boolean(vulnerability)}={}) {
   const hosts = new Set(['localhost:'+port,'127.0.0.1:'+port]);
   let pending=0;
   return createServer({requestTimeout:15000,headersTimeout:10000}, async (req,res) => {
     if (!hosts.has(req.headers.host)) return fail(res,403,'HOST','ローカルの診断画面から開いてください。');
+    if(!hosted && enablePrivate() && (['/vulnerabilities','/vulnerabilities.js','/vulnerabilities.css'].includes(req.url) ||
+      req.url.startsWith('/api/vulnerability/') || req.url.startsWith('/internal/vulnerability/'))){
+      return vulnerability(req,res,{send,fail,readJson,headers:responseHeaders});
+    }
     // Never forward these routes through the public gateway. No caller can
     // choose a feed URL, add arbitrary files or write a deployment setting.
     if (maintenance && (req.url.startsWith('/internal/updates/') || ['/maintenance','/api/maintenance'].includes(req.url))) {

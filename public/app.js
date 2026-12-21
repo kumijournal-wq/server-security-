@@ -19,7 +19,9 @@
   } else if (["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
     const ledger=document.createElement("a");
     ledger.href="/maintenance"; ledger.textContent="更新管理";
-    document.querySelector(".footer-inner").append(ledger);
+    const vulnerability=document.createElement("a");
+    vulnerability.href="/vulnerabilities"; vulnerability.textContent="登録資産・脆弱性情報";
+    document.querySelector(".footer-inner").append(ledger, vulnerability);
     find("target-hint").textContent = "このローカル版では、管理しているサイトのURLを入力すると、下層ページ・関連資料・公開DNSを含む詳細診断を行います。";
   }
   let busy = false;

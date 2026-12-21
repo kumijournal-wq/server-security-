@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { makeSampleSnapshot } from '../fixtures/sample-source.mjs';
+import {buildVulnerability} from '../vulnerability/workflow.mjs';
 import { buildMaintenance } from '../security/workflow.mjs';
 import { WORKFLOW_ID, WEBHOOK_PATH } from '../web/server.mjs';
 import { evaluate127, n8nEngineSource, hardeningSource, withHardening } from './engine.mjs';
@@ -53,3 +54,4 @@ await writeFile(join(base,'fixtures/sample.json'),JSON.stringify(sample,null,2)+
 await writeFile(join(base,'workflows/site-check.json'),JSON.stringify(workflow,null,2)+'\n');
 await writeFile(join(base,'public/sample.json'),JSON.stringify(report,null,2)+'\n');
 await writeFile(join(base,'public/sample-data.js'),'window.SITE_CHECK_SAMPLE = '+JSON.stringify(report).replaceAll('<','\\u003c')+';\n');
+await writeFile(join(base,'workflows/vulnerability-sync.json'),JSON.stringify(buildVulnerability({node,uuid,edge}),null,2)+'\n');

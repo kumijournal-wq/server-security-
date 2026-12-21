@@ -156,6 +156,8 @@ if __name__ == "__main__":
         status, _, body = request("/api/sample", "POST", b"{}", {"Content-Type": "application/json", "Origin": ORIGIN})
         assert status == 200 and json.loads(body) == {**sample, "engine": engine}
         print(f"{engine} sample matches all 127 published checks", flush=True)
-        for path in ("/maintenance", "/api/maintenance", "/internal/updates/collect"):
+        for path in ("/maintenance", "/api/maintenance", "/internal/updates/collect",
+                     "/vulnerabilities", "/vulnerabilities.js", "/vulnerabilities.css",
+                     "/api/vulnerability/dashboard", "/api/vulnerability/sync", "/internal/vulnerability/begin"):
             assert request(path)[0] == 404
         live_browser_report(engine)

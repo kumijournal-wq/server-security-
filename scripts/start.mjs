@@ -18,7 +18,7 @@ const runtime=join(base,'.runtime','managed-service');
 const portal='http://127.0.0.1:'+WEB_PORT;
 const children=new Set();
 const shutdown=new AbortController();
-let gateway, publicGateway, collector, startup, n8nReady=false, stopping=false;
+let gateway, publicGateway, collector, startup, vulnerability, n8nReady=false, stopping=false;
 function openPage() {
   if (process.argv.includes('--open') && process.platform==='darwin') spawnSync('open',[portal],{stdio:'ignore'});
 }
@@ -103,6 +103,8 @@ async function main() {
   // Own the UI port before touching the private database. Another launch cannot import concurrently.
   let maintenance;
   gateway=createGateway({
+    vulnerability:(...args)=>vulnerability?.handle(...args),
+    enablePrivate:()=>Boolean(vulnerability),
     maintenance:{read:()=>maintenance?.read()||{summary:{state:"pending"},history:[]}, begin:()=>maintenance?.begin(),commit:item=>maintenance?.commit(item)},
     isReady:()=>!stopping && (hosted ? Boolean(collector?.listening && startup) : n8nReady),
     hosted:hosted ? {isN8nReady:()=>n8nReady,runShared:payload=>startup.run(payload)} : null
@@ -131,7 +133,14 @@ async function main() {
   const metadata=JSON.parse(await readFile(join(dirname(await realpath(cli)),'../package.json'),'utf8'));
   if (metadata.name!=='n8n') throw Error('n8nを確認できません。');
   maintenance=await createMaintenance({directory:runtime,currentVersion:metadata.version});
-  const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!(/^(N8N_|DB_|EXECUTIONS_|QUEUE_|WEBHOOK_URL$|NODE_OPTIONS$|NODE_PATH$)/).test(key)));
+  if(!hosted && process.env.SITE_SIGNAL_VULNERABILITIES!=='off'){
+    process.env.SITE_CHECK_N8N_BIN=cli;
+    try {
+      const {createVulnerabilityService}=await import('../vulnerability/service.mjs');
+      vulnerability=createVulnerabilityService({ready:()=>n8nReady&&!stopping});
+    }catch{console.warn('脆弱性管理を開始できません。データの保存先、認証設定と権限を確認してください。URL診断は継続します。');}
+  }
+  const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!(/^(SITE_SIGNAL_|NVD_API_KEY|N8N_|DB_|EXECUTIONS_|QUEUE_|WEBHOOK_URL$|NODE_OPTIONS$|NODE_PATH$)/).test(key)));
   Object.assign(env,{
     PATH:dirname(process.execPath)+delimiter+(env.PATH??''), N8N_USER_FOLDER:runtime,
     N8N_PORT:'17841',N8N_HOST:'127.0.0.1',N8N_LISTEN_ADDRESS:'127.0.0.1',N8N_PROTOCOL:'http',
@@ -144,9 +153,19 @@ async function main() {
     EXECUTIONS_DATA_SAVE_MANUAL_EXECUTIONS:'false',GENERIC_TIMEZONE:'Asia/Tokyo'
   });
   const stamp=join(runtime,'installed-workflow.txt');
-  const definitions=await Promise.all(['site-check','security-maintenance'].map(async name=>
+  if(vulnerability){
+    try { await vulnerability.install(cli,env,launch,runtime); }
+    catch {
+      console.warn('脆弱性管理用のn8n認証情報を登録できませんでした。');
+      vulnerability.close(); vulnerability=null;
+    }
+  }
+  const names=['site-check','security-maintenance'];
+  if(vulnerability)names.push('vulnerability-sync');
+  const definitions=await Promise.all(names.map(async name=>
     JSON.parse(await readFile(join(base,'workflows',name+'.json'),'utf8'))));
   const ids=[WORKFLOW_ID,MAINTENANCE_ID];
+  if(vulnerability)ids.push(vulnerability.id);
   if (definitions.some((wf,i)=>wf.id!==ids[i])) throw Error('ワークフローIDを確認してください。');
   const bundle=JSON.stringify(definitions);
   const fingerprint=createHash('sha256').update(bundle).digest('hex');
@@ -179,6 +198,7 @@ async function main() {
         if (!sample.ok || !data.ok || data.report?.checks?.length!==127 || data.report?.revision!==5 || data.hardening?.version!==1 || (hosted && !startup.matchesSample(data))) {await sleep(2000);continue;}
         if (stopping) return;
         n8nReady=true;
+        vulnerability?.start();
         // A feed failure must not block a visitor's diagnosis.
         void fetch('http://127.0.0.1:17841/webhook/'+MAINTENANCE_HOOK,{
           method:'POST',headers:{'Content-Type':'application/json'},body:'{}',redirect:'error',

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { readPublicFile } from './public-observations.mjs';
 import { publicErrorHeaders } from './policy-auto.mjs';
 
-function xmlParser() {
+export function xmlParser() {
   const local=createRequire(import.meta.url);
   try { return local('saxes').SaxesParser; } catch {}
   const candidates=[process.env.SITE_CHECK_N8N_BIN,fileURLToPath(new URL('../../../n8n/node_modules/n8n/bin/n8n',import.meta.url))];
