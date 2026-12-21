@@ -121,6 +121,13 @@ def live_browser_report(expected_engine):
         assert all(row["id"].startswith("oshp:") for row in report["checks"][127:])
         assert status_count(page, count)
         assert page.locator("#catalog-total").inner_text() == str(count)
+        axes = page.locator(".radar-axis")
+        assert axes.count() == 6 and page.locator(".radar-axis[aria-pressed=true]").count() == 1
+        axes.nth(1).press("Enter")
+        assert axes.nth(1).get_attribute("aria-pressed") == "true"
+        page.locator(".radar-show").click()
+        assert page.locator("#item-list .added-label:visible").count() == count - 127
+        page.locator("#item-list select").first.select_option("all")
         page.locator("#item-list select").nth(1).select_option("added")
         assert page.locator("#item-list .added-label:visible").count() == count - 127
         plan = result["hardening"]

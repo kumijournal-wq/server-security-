@@ -197,6 +197,149 @@
     csvLink.download = ["site-signal", demo ? "sample" : "report", host, stamp].filter(Boolean).join("-") + ".csv";
     csvLink.href = URL.createObjectURL(csv);
   }
+  // One grouped view over the original rows. Never average category scores.
+  const fields = [
+    ["通信・証明書", ["通信と証明書"]],
+    ["HTTP応答", ["応答ヘッダー", "HTTP応答・エラー処理", "追加項目（OWASP）"]],
+    ["ブラウザ保護", ["コンテンツ制御（CSP）", "CORS"]],
+    ["ページ構成", ["HTMLの基本衛生", "HTML・JavaScript・外部資産", "巡回範囲・サプライチェーン"]],
+    ["認証・入力", ["Cookie・セッション", "フォーム・パスワード入力", "認証・アクセス制御"]],
+    ["公開・DNS", ["公開ファイル・情報露出", "DNS・メール"]]
+  ];
+  function scoreFields(report) {
+    // Keep parity with rules/score127.js, including partial page failures.
+    const weights = {high:3, medium:2, low:1};
+    const credit = {pass:1, warn:0.5, fail:0};
+    return fields.map(([label,categories],index) => {
+      const rows = report.checks.filter(c => categories.includes(c.category));
+      const counts = {pass:0, warn:0, fail:0, unknown:0, na:0};
+      let earned = 0, possible = 0;
+      for (const row of rows) {
+        counts[row.status]++;
+        if (!Object.hasOwn(credit,row.status)) continue;
+        possible += weights[row.priority];
+        earned += weights[row.priority] * credit[row.status];
+      }
+      const score = possible && !report.pageFailure ? Math.round(100 * earned / possible) : null;
+      return {label, categories, key:"field-" + index, rows, counts, score};
+    });
+  }
+
+  function buildRadar(report, axes, showField) {
+    const panel = dom("section","analysis");
+    panel.id = "field-scores";
+    panel.tabIndex = -1;
+    panel.setAttribute("aria-labelledby","field-title");
+    const figure = dom("figure","radar-figure");
+    const title = dom("h3","score-title","分野別スコア");
+    title.id = "field-title";
+    const hint = dom("p","radar-help","外側ほど高得点。分野を選ぶと内訳がわかります。");
+    const chart = dom("div","radar-chart");
+    chart.setAttribute("role","group");
+    chart.setAttribute("aria-label","分野別のレーダーチャート（100点満点）");
+    figure.append(title,hint,chart);
+    const svg = (tag, attrs, parent) => {
+      const node = document.createElementNS("http://www.w3.org/2000/svg",tag);
+      for (const [key,value] of Object.entries(attrs)) node.setAttribute(key,String(value));
+      parent.append(node);
+      return node;
+    };
+    // Native buttons around the plot also serve as the accessible data labels.
+    const plot = svg("svg",{viewBox:"0 0 200 200","aria-hidden":"true"},chart);
+    const gradient = svg("linearGradient",{id:"radar-tint",x1:0,y1:0,x2:0,y2:1},svg("defs",{},plot));
+    svg("stop",{offset:0,"stop-color":"#61e9cf","stop-opacity":0.34},gradient);
+    svg("stop",{offset:1,"stop-color":"#479ff6","stop-opacity":0.12},gradient);
+    function point(i,score) {
+      const angle = 2 * Math.PI * i / axes.length;
+      return [100 + 0.94 * score * Math.sin(angle), 100 - 0.94 * score * Math.cos(angle)];
+    }
+    const ring = value => axes.map((_,i) => point(i,value)).join(" ");
+    for (const level of [25,50,75,100]) {
+      svg("polygon",{class:"radar-grid",points:ring(level)},plot);
+    }
+    axes.forEach((axis,i) => {
+      const [x2,y2] = point(i,100);
+      svg("line",{class:"radar-spoke",x1:100,y1:100,x2,y2},plot);
+    });
+    const missing = axes.some(a => a.score === null);
+    if (!missing) {
+      svg("polygon",{class:"radar-area",points:axes.map((a,i) => point(i,a.score)).join(" "),fill:"url(#radar-tint)"},plot);
+    } else {
+      // A missing axis is a gap. Connecting it to the centre would imply a zero.
+      axes.forEach((a,i) => {
+        const next = (i + 1) % axes.length;
+        if (a.score === null || axes[next].score === null) return;
+        svg("polyline",{class:"radar-edge",points:[point(i,a.score),point(next,axes[next].score)].join(" ")},plot);
+      });
+      figure.append(dom("figcaption","radar-help",report.pageFailure
+        ? "ページの取得が完了しなかったため、分野別スコアは算出していません。"
+        : "「—」は採点できる項目がない分野です。"));
+    }
+    for (const tick of [25,50,75]) {
+      svg("text",{class:"radar-tick",x:95,y:103 - tick * 0.94,"text-anchor":"end"},plot).textContent = tick;
+    }
+    const side = dom("div","radar-side");
+    const detail = dom("div","radar-detail");
+    detail.id = "field-breakdown";
+    detail.setAttribute("aria-live","polite");
+    detail.setAttribute("aria-atomic","true");
+    side.append(buildSummary(report),detail);
+    panel.append(figure,side);
+
+    const dots = axes.map((axis,i) => {
+      if (axis.score === null) return null;
+      const [cx,cy] = point(i,axis.score);
+      const dot = svg("g",{class:"radar-dot"},plot);
+      svg("circle",{cx,cy,r:8,class:"radar-hit"},dot);
+      svg("circle",{cx,cy,r:2.7,class:"radar-node"},dot);
+      dot.addEventListener("click",() => choose(axis));
+      return dot;
+    });
+    const buttons = axes.map(axis => {
+      const button = dom("button","radar-axis");
+      button.type = "button";
+      button.dataset.score = axis.score ?? "";
+      button.setAttribute("aria-controls",detail.id);
+      button.setAttribute("aria-label",axis.label + (axis.score === null ? "　算出対象外" : "　" + axis.score + "点"));
+      const name = dom("span","",axis.label);
+      if (axis.label === "ブラウザ保護") {
+        name.replaceChildren(dom("span","","ブラウザ"),dom("span","","保護"));
+      }
+      button.append(name,dom("b","",axis.score ?? "—"));
+      button.addEventListener("click",() => choose(axis));
+      chart.append(button);
+      return button;
+    });
+
+    function choose(selection) {
+      axes.forEach((axis,i) => {
+        buttons[i].setAttribute("aria-pressed",String(axis === selection));
+        dots[i]?.classList.toggle("selected",axis === selection);
+      });
+      const {label,rows,counts,score} = selection;
+      const heading = dom("h4","radar-heading",label);
+      heading.append(dom("span","",score === null ? "算出対象外" : score + " 点"));
+      const assessed = counts.pass + counts.warn + counts.fail;
+      const scope = dom("p","radar-scope", [...new Set(rows.map(c=>c.category))].join(" ／ "));
+      const stats = dom("dl","radar-stats");
+      for (const status of ["fail","warn","pass","unknown","na"]) {
+        const cell = dom("div","radar-" + status);
+        cell.append(dom("dt","",statusNames[status]),dom("dd","",counts[status]));
+        stats.append(cell);
+      }
+      const actions = dom("div","radar-actions");
+      const link = dom("button","radar-show","この分野の" + rows.length + "項目を見る");
+      link.type = "button";
+      link.disabled = !rows.length;
+      link.addEventListener("click",() => showField(selection));
+      actions.append(dom("span","", "採点対象 " + assessed + " / " + rows.length + " 項目"),link);
+      detail.replaceChildren(heading,scope,stats,actions);
+    }
+    const scored = axes.filter(a => a.score !== null).sort((a,b) => a.score-b.score || b.counts.fail-a.counts.fail);
+    choose(scored[0] ?? axes[0]);
+    return panel;
+  }
+
   function buildSummary(report) {
     const header = dom("section", "report-hero");
     const score = dom("div", "score-box");
@@ -205,26 +348,32 @@
     const meta = dom("div", "report-meta");
     meta.append(dom("h3", "score-title", "総合評価"));
     const date = formatDate(report.checkedAt);
-    if (date) meta.append(dom("p", "report-date", "診断日時　" + date));
+    if (date) {
+      const stamp = dom("p", "report-date", "診断日時　");
+      stamp.append(dom("span", "", date));
+      meta.append(stamp);
+    }
+    const guide = dom("details", "score-guide");
+    guide.append(dom("summary", "", "診断範囲と採点基準"));
     if (report.catalog || report.checks.length > baseCount) {
       const added = report.checks.length - baseCount;
       const categories = new Set(report.checks.map(check => check.category)).size;
       const updated = formatDate(report.catalog?.checkedAt);
-      meta.append(dom("p", "score-hint", "診断範囲　" + categories + "分類　基本" + baseCount + "項目 ＋ 追加" + added + "項目"));
-      if (updated) meta.append(dom("p", "score-hint", "追加項目の最終確認　" + updated));
+      guide.append(dom("p", "score-hint", "診断範囲　" + categories + "分類　基本" + baseCount + "項目 ＋ 追加" + added + "項目"));
+      if (updated) guide.append(dom("p", "score-hint", "追加項目の最終確認　" + updated));
     }
     if (report.scope === "entry") {
-      meta.append(dom("p", "scope-result score-hint", "入口診断　入力ページと、そこから直接参照する同一オリジンのCSS・Webマニフェスト各1件までが対象です。DNSSECの確認結果はNo.67に表示します。"));
+      guide.append(dom("p", "scope-result score-hint", "入口診断　入力ページと、そこから直接参照する同一オリジンのCSS・Webマニフェスト各1件までが対象です。DNSSECの確認結果はNo.67に表示します。"));
     } else if (report.scope === "full") {
-      meta.append(dom("p", "scope-result score-hint", "詳細診断　指定ページ、リンクされた案内ページ、関連資料、公開DNSを対象にしています。"));
+      guide.append(dom("p", "scope-result score-hint", "詳細診断　指定ページ、リンクされた案内ページ、関連資料、公開DNSを対象にしています。"));
     }
     const scored = report.checks.filter(check => ["pass", "warn", "fail"].includes(check.status)).length;
     meta.append(dom("p", "score-hint", "採点対象 " + scored + " / " + report.checks.length + " 項目"));
-    meta.append(dom("p","score-hint","観測したHTML "+report.pagesObserved+"ページ　／　判定不能 "+report.summary.unknown+"項目　／　対象外 "+report.summary.na+"項目"));
+    meta.append(dom("p","score-hint","判定不能 "+report.summary.unknown+"項目　／　対象外 "+report.summary.na+"項目"));
+    guide.append(dom("p","score-hint","観測したHTML "+report.pagesObserved+"ページ"));
     if (report.requestedUrl && report.url!==report.requestedUrl) meta.append(dom("p","report-date","入力URL　"+report.requestedUrl));
     if (report.pageFailure) meta.append(dom("p","score-hint","一部の観測結果を表示しています。"+report.pageFailure.message+" 総合評価は算出できません。"));
-    const guide = dom("details", "score-guide");
-    guide.append(dom("summary", "", "採点基準"),
+    guide.append(dom("p","","総合評価と各分野の点数は、それぞれの採点対象をもとに算出します。"),
       dom("p", "", "重要度に応じて3・2・1点を配分します。良好は満点、要確認は半分、要改善は0点として100点満点に換算します。対象外と判定不能は採点から除きます。"),
       dom("p", "", "Aは90点以上、Bは80点以上、Cは65点以上、Dは50点以上、Eは50点未満です。"));
     meta.append(guide);
@@ -256,7 +405,7 @@
   const prior21 = new Set([25,67,68,73,74,75,79,99,101,102,103,110,111,112,113,114,115,116,125,126,127]);
   const comparisonItems = new Map([["review21",prior21],["review25",prior25],["review30",remainingSampleUnknown],["review",previousSampleUnknown]]);
 
-  function buildChecks(checks, state, sampleRevision) {
+  function buildChecks(checks, state, sampleRevision, axes) {
     const section = dom("section", "report-section");
     section.id = "item-list";
     section.append(dom("h3", "", checks.length + "項目の判定と対策"));
@@ -272,6 +421,11 @@
     };
     const categories = [...new Set(checks.map(check => check.category))];
     const category = makeSelect("分類",[["all","すべての分類"],...categories.map(c=>[c,c])],state.category);
+    const grouped = dom("optgroup");
+    grouped.label = "レーダーチャートの分野";
+    const fieldByKey = new Map(axes.map(axis=>[axis.key,axis]));
+    for (const axis of axes) grouped.append(new Option("分野　" + axis.label,axis.key));
+    category.append(grouped);
     const ranges=[["all","全"+checks.length+"項目"]];
     if (checks.length > baseCount) ranges.push(["added","追加項目のみ（"+(checks.length-baseCount)+"件）"]);
     if (sampleRevision>=5) ranges.push(["review21","前回判定不能だった21項目"]);
@@ -306,13 +460,15 @@
     function refresh() {
       const shown=new Set(); let total=0;
       const selection=comparisonItems.get(comparison?.value);
+      const field=fieldByKey.get(state.category);
       const currentCounts={all:0,pass:0,warn:0,fail:0,na:0,unknown:0};
       const query=state.query.trim().toLowerCase().normalize("NFKC");
       rows.forEach((row,c)=>{
         const searchOk = /^\d+$/.test(query) ? Number(query)===c.number : (c.title+" "+c.category+" "+c.advice).toLowerCase().normalize("NFKC").includes(query);
-        const included = comparison?.value==="added" ? c.number>baseCount : !selection || selection.has(c.number);
+        const inRange = comparison?.value==="added" ? c.number>baseCount : !selection || selection.has(c.number);
+        const included = inRange && (field ? field.categories.includes(c.category) : state.category==="all" || c.category===state.category);
         if (included) {currentCounts.all++; currentCounts[c.status]++;}
-        row.hidden = !(included && searchOk && (state.status==="all" || c.status===state.status) && (state.category==="all" || c.category===state.category));
+        row.hidden = !(included && searchOk && (state.status==="all" || c.status===state.status));
         if(!row.hidden) {shown.add(c.category); total++;}
       });
       groups.forEach((group,key)=>{group.hidden=!shown.has(key);});
@@ -338,12 +494,20 @@
     });
     section.addEventListener("toggle",()=>{expand.textContent=[...rows.values()].some(row=>!row.hidden && !row.open)?"表示中の対策をすべて開く":"表示中の対策を閉じる";},true);
     refresh();
+    function resetFilters(value) {
+      Object.assign(state,{status:"all",category:value,query:""});
+      category.value=value; if (comparison) comparison.value="all"; search.value="";refresh();
+    }
+    function showField(field) {
+      resetFilters(field.key);
+      category.focus({preventScroll:true});
+      section.scrollIntoView({block:"start"});
+    }
     function openCheck(check) {
-      Object.assign(state,{status:"all",category:"all",query:""});
-      category.value="all"; if (comparison) comparison.value="all"; search.value="";refresh();
+      resetFilters("all");
       const row=rows.get(check); row.open=true;row.querySelector("summary").focus({preventScroll:true});row.scrollIntoView({block:"center"});
     }
-    return {section,openCheck};
+    return {section,openCheck,showField};
   }
 
   function buildPriorities(report, openCheck) {
@@ -479,10 +643,11 @@
     return section;
   }
 
-  function showReport(report, demo, engine, before) {
+  function showReport(report, demo, engine, before, jumpToChart) {
     for(const href of downloads.splice(0)) URL.revokeObjectURL(href);
     const state = {status:"all",category:"all",query:""};
-    const details=buildChecks(report.checks,state,demo ? report.revision : 0);
+    const axes=scoreFields(report);
+    const details=buildChecks(report.checks,state,demo ? report.revision : 0,axes);
     const note=dom("p","review-note","採点対象は、公開情報から判定できた項目です。「判定不能」の項目を開くと、確認できなかった理由と対策を表示します。");
     if (!demo) {
       catalogRequest++;
@@ -493,15 +658,16 @@
       note.prepend("n8nの起動中に、同じ判定ルールで"+report.checks.length+"項目を診断しました。");
     }
     find("result-target").textContent = report.url;
-    find("report-body").replaceChildren(buildPriorities(report, details.openCheck), buildAgent(report,demo,before), buildSummary(report), note, details.section);
+    find("report-body").replaceChildren(buildPriorities(report, details.openCheck), buildRadar(report,axes,details.showField), buildAgent(report,demo,before), note, details.section);
     find("result-title").textContent = demo ? "サンプル診断結果（"+report.checks.length+"項目）" : "診断結果";
     document.title = (demo ? "サンプル診断結果" : "診断結果") + " | Site Signal";
     prepareCsv(report, demo);
     results.hidden = false;
-    find("result-title").focus({ preventScroll: true });
-    results.scrollIntoView({ block: "start" });
+    const chart = jumpToChart ? find("field-scores") : null;
+    (chart || find("result-title")).focus({ preventScroll: true });
+    (chart || results).scrollIntoView({ block: "start" });
   }
-  async function execute(demo, url, before) {
+  async function execute(demo, url, before, jumpToChart = false) {
     if (busy) return;
     clearError();
     if (!before) results.hidden = true;
@@ -529,7 +695,7 @@
     } finally {
       setBusy(false);
     }
-    if (report) showReport(report, demo, engine, before);
+    if (report) showReport(report, demo, engine, before, jumpToChart);
   }
 
   form.addEventListener("submit", event => {
@@ -553,6 +719,7 @@
     refreshCatalog();
     document.addEventListener("visibilitychange", refreshCatalog);
   }
+  if (location.hash === "#sample-radar") execute(true, null, null, true);
   find("print").addEventListener("click", () => window.print());
   window.addEventListener("beforeprint", () => {
     previouslyOpen = [...results.querySelectorAll("details")].map(row => [row, row.open]);

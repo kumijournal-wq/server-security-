@@ -556,16 +556,185 @@ footer {
   background: var(--paper);
 }
 
+/* Scored fields sit alongside the grade. The plot and labels share one frame. */
+.analysis {
+  display: grid;
+  grid-template-columns: minmax(0,1.1fr) minmax(21rem,1fr);
+  align-items: center;
+  gap: clamp(1.25rem,3vw,3rem);
+  padding: clamp(1.2rem,2.4vw,2rem);
+  border: 1px solid #305063;
+  border-radius: .62rem;
+  background: radial-gradient(ellipse at 23% 48%,#113344 0%,transparent 48%),#0f1e30;
+}
+.radar-figure,.radar-side,.report-meta { min-width: 0; }
+.radar-help,.radar-actions,.radar-scope {
+  color: var(--muted);
+  font-size: .82rem;
+  line-height: 1.65;
+}
+.radar-figure { container-type: inline-size; }
+.radar-side .report-date span { display: inline-block; }
+.analysis:focus { outline: none; }
+.radar-chart {
+  position: relative;
+  width: min(100%,35rem);
+  margin: 1.15rem auto .25rem;
+  aspect-ratio: 1.29;
+  --accent: #ffcd83;
+}
+.radar-chart svg {
+  width: 58%;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%,-50%);
+  overflow: visible;
+}
+.radar-grid,.radar-spoke {
+  fill: none;
+  stroke: #426076;
+  stroke-width: .7;
+}
+.radar-grid:nth-of-type(4) { stroke: #628198; }
+.radar-spoke { stroke-dasharray: 2 2; }
+.radar-tick {
+  font: 7.5px var(--mono);
+  fill: #c6d9e6;
+  paint-order: stroke;
+  stroke: #153445;
+  stroke-width: 2;
+}
+.radar-area,.radar-edge { stroke: var(--mint); stroke-width: 1.65; stroke-linejoin: round; }
+.radar-edge { fill: none; }
+.radar-dot { cursor: pointer; }
+.radar-node { stroke: #092934; stroke-width: 1.15; fill: var(--mint); }
+.radar-hit { fill: transparent; }
+.radar-dot.selected .radar-hit,.radar-dot:hover .radar-hit { fill: var(--accent); fill-opacity: .25; }
+.radar-dot.selected .radar-node { fill: var(--accent); r: 3.8px; }
+.radar-axis {
+  position: absolute;
+  width: 24%;
+  min-height: 2.75rem;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: .12rem;
+  padding: .26rem 0;
+  font-size: clamp(.725rem,3.25cqw,.875rem);
+  font-weight: 600;
+  line-height: 1.35;
+  border: 1px solid transparent;
+  border-radius: .45rem;
+  background: none;
+  color: #d0deeb;
+  font-variant-numeric: tabular-nums;
+}
+.radar-axis b { font: 600 clamp(1.05rem,4.4cqw,1.35rem)/1.1 var(--mono); color: var(--mint); }
+.radar-axis[data-score=""] b { color: var(--muted); }
+.radar-axis:hover { background-color: #18394a; }
+.radar-axis[aria-pressed="true"] {
+  color: var(--accent);
+  background: #322e29;
+  border-color: #9d7950;
+}
+.radar-axis[aria-pressed="true"] b { color: inherit; }
+.radar-axis:nth-of-type(1),.radar-axis:nth-of-type(4) { width: 40%; left: 30%; }
+.radar-axis:nth-of-type(1) { top: 0; }
+.radar-axis:nth-of-type(4) { bottom: 0; }
+.radar-axis:nth-of-type(2),.radar-axis:nth-of-type(6) { top: 32.5%; transform: translateY(-50%); }
+.radar-axis:nth-of-type(3),.radar-axis:nth-of-type(5) { bottom: 32.5%; transform: translateY(50%); }
+.radar-axis:nth-of-type(2),.radar-axis:nth-of-type(3) { right: 0; }
+.radar-axis:nth-of-type(5),.radar-axis:nth-of-type(6) { left: 0; }
+.radar-side { overflow-wrap: anywhere; }
+.radar-detail { border-top: 1px solid #31485e; padding-top: 1.3rem; margin-top: 1.3rem; }
+.radar-heading,.radar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+.radar-heading { font-size: 1.05rem; }
+.radar-heading span { color: #ffcd83; font-variant-numeric: tabular-nums; }
+.radar-scope { margin: .36rem 0 1.1rem; }
+.radar-stats {
+  display: grid;
+  grid-template-columns: repeat(5,minmax(0,1fr));
+  padding: .85rem 0;
+  background: #0b1727;
+  border-radius: .42rem;
+  border: 1px solid var(--line);
+  margin: 0 0 .8rem;
+  text-align: center;
+}
+.radar-stats div+div { border-left: 1px solid var(--line); }
+.radar-stats dt { color: var(--muted); font-size: .77rem; }
+.radar-stats dd { margin: .18rem 0 0; font: 600 1.26rem/1.3 var(--mono); }
+.radar-fail dd { color: #ffb6a9; }
+.radar-warn dd { color: #ffda91; }
+.radar-pass dd { color: var(--mint); }
+.radar-show {
+  padding: .45rem 0;
+  font-weight: 650;
+  color: var(--mint);
+  background: none;
+  border: none;
+}
+.radar-show::after { content: " ↓"; }
+.radar-show:hover { text-decoration: underline; }
+@container (max-width: 28rem) {
+  .radar-chart { aspect-ratio: 1.12; }
+  .radar-axis:nth-of-type(2),.radar-axis:nth-of-type(6) { top: 34.7%; }
+  .radar-axis:nth-of-type(3),.radar-axis:nth-of-type(5) { bottom: 34.7%; }
+  .radar-axis { gap: .05rem; padding: .12rem 0; }
+  .radar-tick { font-size: 10.5px; }
+}
+@container (max-width: 19rem) {
+  .radar-chart { aspect-ratio: 1; }
+  .radar-axis { width: 25%; font-size: .69rem; letter-spacing: -.03em; }
+  .radar-axis span span { display: block; }
+  .radar-tick { font-size: 10px; }
+}
+@media screen and (max-width: 850px) {
+  .analysis { grid-template-columns: minmax(0,1fr); gap: 1.35rem; }
+  .radar-side { display: flex; flex-direction: column-reverse; }
+  .radar-detail { margin-top: 0; }
+  .radar-side .report-hero { margin-top: 1rem; padding-top: 1.2rem; border-top: 1px solid var(--line); }
+}
+@media screen and (max-width: 520px) {
+  .analysis { padding: 1rem .82rem; }
+  .radar-actions { font-size: .78rem; }
+  .radar-show { min-height: 2.75rem; }
+  .radar-figure .radar-help { text-wrap: balance; }
+  .radar-side .report-date span { font-size: .76rem; }
+  .radar-stats dt { font-size: .7rem; }
+  .radar-stats dd { font-size: 1.05rem; }
+}
+@media print {
+  .analysis {
+    break-inside: avoid;
+    background: white;
+    padding: .8rem;
+    gap: 1.3rem;
+    grid-template-columns: 1.1fr 1fr;
+  }
+  .radar-chart { --accent: #222; }
+  .radar-grid,.radar-spoke { stroke: #999; }
+  .radar-area { fill: #e1eeee; }
+  .radar-tick { fill: #333; stroke: white; }
+  .radar-axis,.radar-axis[aria-pressed],.radar-heading span,.radar-stats,.radar-stats dd {
+    color: black;
+    background: white;
+  }
+  .radar-figure>p,.radar-show { display: none; }
+}
+
 .report-hero {
   display: grid;
   grid-template-columns: auto minmax(0,1fr);
   align-items: center;
-  gap: 1.5rem;
-  border: 1px solid #315669;
-  border-left: 3px solid var(--mint);
-  border-radius: .5rem;
-  background: linear-gradient(125deg,#12303c,#102336 67%);
-  padding: 1.5rem;
+  gap: 1.2rem;
 }
 
 .score-box {
@@ -1007,7 +1176,6 @@ footer {
   }
   .report-hero {
     gap: .8rem;
-    padding: .85rem;
   }
   .score-box {
     min-width: 4.4rem;
