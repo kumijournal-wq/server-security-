@@ -4,7 +4,9 @@ Site Signal は、URLからWebサイトの設定を確認するn8nベースの�
 
 ## 登録資産の脆弱性情報管理
 
-[このMacの管理者・契約者画面](http://127.0.0.1:17840/vulnerabilities) で利用できます。専用n8nが毎日午前3時（日本時間）にNVD、JVN、CISA KEVを確認します。管理者が承認して有効にした情報だけを、契約中で管理権限を確認済みの資産と照合します。通知はアプリ内に届き、契約者はCSV出力・印刷ができます。公開版のURL診断から台帳にはアクセスできません。
+[Render版ログイン](https://site-signal-127.onrender.com/vulnerabilities) ／ [Mac版ログイン](http://127.0.0.1:17840/vulnerabilities) ／ [所有者キー・日次更新・バックアップ](docs/vulnerability-render.md)
+
+Render版はMacのスリープ中もサーバー側で更新します。ログイン情報と台帳は環境ごとに独立しています。専用n8nが毎日午前3時（日本時間）にNVD、JVN、CISA KEVを確認します。管理者が承認して有効にした情報だけを、契約中で管理権限を確認済みの資産と照合します。通知はアプリ内に届き、契約者はCSV出力・印刷ができます。一般のURL診断から台帳にはアクセスできません。
 
 [初期設定・ログイン・API](docs/vulnerability-setup.md) ／ [承認・資産登録・利用条件・復旧](docs/vulnerability-operations.md) ／ [n8n用JSON](workflows/vulnerability-sync.json)
 
