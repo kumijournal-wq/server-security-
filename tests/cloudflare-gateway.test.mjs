@@ -97,7 +97,7 @@ test('public assets and shared homepage links work without an upstream, includin
   for (const [path, name, type] of [
     ['/', 'index.html', 'text/html'], ['/index.html', 'index.html', 'text/html'],
     ['/?utm_source=share', 'index.html', 'text/html'], ['/index.html?from=chat', 'index.html', 'text/html'],
-    ['/app.js', 'app.js', 'text/javascript'], ['/style.css', 'style.css', 'text/css'],
+    ...['app.js','history.js','repair.js','local-zip.js','workbench.js'].map(name=>['/'+name,name,'text/javascript']), ['/style.css', 'style.css', 'text/css'],
     ['/sample.json', 'sample.json', 'application/json'], ['/sample-data.js', 'sample-data.js', 'text/javascript'],
   ]) {
     const expected = await readFile(new URL('../public/' + name, import.meta.url));

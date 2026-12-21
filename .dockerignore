@@ -5,6 +5,10 @@
 !public/index.html
 !public/style.css
 !public/app.js
+!public/history.js
+!public/repair.js
+!public/local-zip.js
+!public/workbench.js
 !public/sample-data.js
 !public/sample.json
 !public/vulnerabilities.html

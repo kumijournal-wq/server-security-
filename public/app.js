@@ -208,28 +208,103 @@
   ];
   function scoreFields(report) {
     // Keep parity with rules/score127.js, including partial page failures.
-    const weights = {high:3, medium:2, low:1};
-    const credit = {pass:1, warn:0.5, fail:0};
     return fields.map(([label,categories],index) => {
       const rows = report.checks.filter(c => categories.includes(c.category));
       const counts = {pass:0, warn:0, fail:0, unknown:0, na:0};
-      let earned = 0, possible = 0;
-      for (const row of rows) {
-        counts[row.status]++;
-        if (!Object.hasOwn(credit,row.status)) continue;
-        possible += weights[row.priority];
-        earned += weights[row.priority] * credit[row.status];
-      }
-      const score = possible && !report.pageFailure ? Math.round(100 * earned / possible) : null;
+      for (const row of rows) counts[row.status]++;
+      const score = report.pageFailure ? null : scoredValue(rows);
       return {label, categories, key:"field-" + index, rows, counts, score};
     });
   }
 
-  function buildRadar(report, axes, showField) {
+  function delta(previous, current) {
+    if (previous == null || current == null) return dom("span","delta neutral","比較外");
+    const change = current - previous;
+    return dom("span","delta " + (change > 0 ? "gain" : change < 0 ? "loss" : "neutral"),
+      change === 0 ? "±0" : (change > 0 ? "+" : "−") + Math.abs(change));
+  }
+  function changesPanel(rows,comparison,openCheck) {
+    const {diff,previous} = comparison;
+    const box = dom("div","field-changes");
+    for (const [label,key,kind] of [["改善","improved","gain"],["悪化","worse","loss"],["再確認できず","unconfirmed","neutral"]]) {
+      const list = rows.filter(row=>diff[key].includes(row.number));
+      if (!list.length) continue;
+      const group = dom("details","");
+      group.append(dom("summary",kind,label+" "+list.length+"件"));
+      for (const row of list) {
+        const jump=dom("button","change-row","No."+row.number+"　"+row.title);
+        jump.type="button";
+        jump.append(dom("span","",statusNames[previous.get(row.id)]+" → "+statusNames[row.status]));
+        jump.addEventListener("click",()=>openCheck(row));
+        group.append(jump);
+      }
+      box.append(group);
+    }
+    return box;
+  }
+
+  function comparisonHeader(report,comparison,demo,openCheck) {
+    const {before,diff} = comparison;
+    const summary = dom("div","comparison-head");
+    const score = dom("div","score-shift");
+    score.append(dom("span","",demo ? "比較例" : "総合スコア"),
+      dom("b","",before.score+" → "+report.score+"点"),delta(before.score,report.score));
+    const totals = dom("div","comparison-counts");
+    totals.append(dom("strong","gain","改善 "+diff.improved.length+"件"),dom("strong","loss","悪化 "+diff.worse.length+"件"));
+    if (diff.unconfirmed.length) totals.append(dom("span","","再確認できず "+diff.unconfirmed.length+"件"));
+    score.append(totals);
+    summary.append(score);
+    const stamps=dom("div","chart-legend");
+    stamps.append(dom("span","key-before","前回　"+formatDate(before.checkedAt)),
+      dom("span","key-now","今回　"+formatDate(report.checkedAt)));
+    summary.append(stamps);
+    if (demo) summary.append(dom("p","compare-note","架空サイトの比較例です。前回の判定は説明用に設定しています。"));
+    if (diff.changedCoverage) summary.append(dom("p","compare-note",
+      "診断範囲または採点対象が変わりました。"+(diff.added.length || diff.removed ? "項目の追加 "+diff.added.length+"件、除外 "+diff.removed+"件。" : "")+"点差にはその影響も含まれます。"));
+    if (diff.improved.length || diff.worse.length || diff.unconfirmed.length) {
+      const all=dom("details","compare-all");
+      all.append(dom("summary","","全分野の変化を見る"),changesPanel(report.checks,comparison,openCheck));
+      summary.append(all);
+    }
+    return summary;
+  }
+
+  function scoredValue(rows) {
+    const weights={high:3,medium:2,low:1},credit={pass:1,warn:0.5,fail:0};
+    let earned=0,possible=0;
+    for (const row of rows) {
+      if (!Object.hasOwn(credit,row.status)) continue;
+      earned+=weights[row.priority]*credit[row.status];
+      possible+=weights[row.priority];
+    }
+    return possible ? Math.round(100*earned/possible) : null;
+  }
+
+  // Only the explicitly labeled demonstration can create a fictional baseline.
+  function sampleBaseline(report) {
+    const priorFailures = new Set([4,5,9,11,13,16,17,18,19,31,37,40,48,55,59,61,62,84,85,108]);
+    const checks = report.checks.map(({id,number,category,priority,status})=>({
+      id,number,category,priority,status:priorFailures.has(number) ? "fail" : number===64 ? "pass" : status
+    }));
+    return {checks,revision:report.revision,edition:report.edition,mode:report.mode,pagesObserved:report.pagesObserved,scope:report.scope,
+      requestedUrl:report.requestedUrl,url:report.url,checkedAt:"2026-11-20T04:00:00Z",score:scoredValue(checks)};
+  }
+  function prepareComparison(report,baseline) {
+    if (!baseline || !window.SiteHistory) return null;
+    const diff=window.SiteHistory.compare(baseline,report);
+    if (!diff.eligible) return null;
+    return {before:baseline,diff,axes:scoreFields(baseline),previous:new Map(baseline.checks.map(r=>[r.id,r.status]))};
+  }
+
+  function buildRadar(report, axes, {showField,openCheck}, comparison, demo) {
     const panel = dom("section","analysis");
     panel.id = "field-scores";
     panel.tabIndex = -1;
     panel.setAttribute("aria-labelledby","field-title");
+    if (comparison) {
+      panel.classList.add("has-comparison");
+      panel.append(comparisonHeader(report,comparison,demo,openCheck));
+    }
     const figure = dom("figure","radar-figure");
     const title = dom("h3","score-title","分野別スコア");
     title.id = "field-title";
@@ -275,6 +350,25 @@
         ? "ページの取得が完了しなかったため、分野別スコアは算出していません。"
         : "「—」は採点できる項目がない分野です。"));
     }
+    if (comparison) {
+      // Each dashed segment needs two real scores. A missing score never becomes a zero.
+      const prior = comparison.axes;
+      const trace=svg("g",{class:"radar-before"},plot);
+      if (prior.every(a=>a.score!==null)) {
+        svg("polygon",{points:prior.map((a,i)=>point(i,a.score)).join(" ")},trace);
+      } else {
+        prior.forEach((a,i)=>{
+          const next=(i+1)%prior.length;
+          if(a.score!==null && prior[next].score!==null)
+            svg("polyline",{points:[point(i,a.score),point(next,prior[next].score)].join(" ")},trace);
+        });
+      }
+      prior.forEach((a,i)=>{
+        if (a.score===null) return;
+        const [cx,cy]=point(i,a.score);
+        svg("circle",{cx,cy,r:2.6},trace);
+      });
+    }
     for (const tick of [25,50,75]) {
       svg("text",{class:"radar-tick",x:95,y:103 - tick * 0.94,"text-anchor":"end"},plot).textContent = tick;
     }
@@ -295,7 +389,7 @@
       dot.addEventListener("click",() => choose(axis));
       return dot;
     });
-    const buttons = axes.map(axis => {
+    const buttons = axes.map((axis,index) => {
       const button = dom("button","radar-axis");
       button.type = "button";
       button.dataset.score = axis.score ?? "";
@@ -306,6 +400,11 @@
         name.replaceChildren(dom("span","","ブラウザ"),dom("span","","保護"));
       }
       button.append(name,dom("b","",axis.score ?? "—"));
+      if (comparison) {
+        const old=comparison.axes[index].score, badge=delta(old,axis.score);
+        button.append(badge);
+        button.setAttribute("aria-label",button.getAttribute("aria-label")+"　前回"+(old==null?"算出対象外":old+"点")+"　"+badge.textContent);
+      }
       button.addEventListener("click",() => choose(axis));
       chart.append(button);
       return button;
@@ -334,8 +433,23 @@
       link.addEventListener("click",() => showField(selection));
       actions.append(dom("span","", "採点対象 " + assessed + " / " + rows.length + " 項目"),link);
       detail.replaceChildren(heading,scope,stats,actions);
+      if (comparison) {
+        const prior=comparison.axes[axes.indexOf(selection)];
+        const value=n=>n==null?"—":n+"点";
+        heading.lastChild.textContent=value(prior.score)+" → "+value(score);
+        heading.lastChild.append(delta(prior.score,score));
+        const updates=changesPanel(rows,comparison,openCheck);
+        if (updates.children.length) detail.insertBefore(updates,actions);
+      }
     }
     const scored = axes.filter(a => a.score !== null).sort((a,b) => a.score-b.score || b.counts.fail-a.counts.fail);
+    if (comparison) {
+      const change = a => {
+        const old=comparison.axes[axes.indexOf(a)].score;
+        return old===null ? 0 : Math.abs(a.score-old);
+      };
+      scored.sort((a,b)=>change(b)-change(a));
+    }
     choose(scored[0] ?? axes[0]);
     return panel;
   }
@@ -556,31 +670,7 @@
     return link;
   }
 
-  function compareReports(before, after) {
-    if (!before || before.requestedUrl !== after.requestedUrl || before.url !== after.url ||
-        before.scope !== after.scope || before.revision !== after.revision || before.pageFailure || after.pageFailure)
-      return "取得先や診断条件が変わったため、前回との比較は保留しました。";
-    const changes=[],regressions=[],pending=[],added=[];
-    // Additional items can move to another number when the catalog changes.
-    const prior=new Map(before.checks.map(row=>[row.id,row.status]));
-    for (const row of after.checks) {
-      if (!prior.has(row.id)) { added.push(row.number); continue; }
-      const prev=prior.get(row.id);
-      prior.delete(row.id);
-      if (["fail","warn"].includes(prev)) {
-        if (row.status==="pass") changes.push(row.number);
-        if (["unknown","na"].includes(row.status)) pending.push(row.number);
-      }
-      if ((prev==="pass" && ["warn","fail"].includes(row.status)) ||
-          (prev==="warn" && row.status==="fail")) regressions.push(row.number);
-    }
-    const count=ids=>ids.length+"件"+(ids.length?"（項目 "+ids.join("・")+"）":"");
-    return "前回から良好になった項目 "+count(changes)+" ／ 判定が悪化 "+count(regressions)+" ／ 修正候補のうち再確認できなかった項目 "+count(pending)
-      + (added.length ? " ／ 今回新たに診断した項目 "+count(added) : "")
-      + (prior.size ? " ／ 今回の診断から外れた項目 "+prior.size+"件" : "");
-  }
-
-  function buildAgent(report, demo, before) {
+  function buildAgent(report, demo) {
     const plan=report.hardening;
     const section=dom("section","agent-panel");
     const header=dom("div","agent-header");
@@ -590,7 +680,6 @@
       section.append(dom("p",null,"この診断には修正案がありません。最新版で再診断してください。"));
       return section;
     }
-    if (before) section.append(dom("p","agent-diff",compareReports(before, report)));
     section.append(dom("p",null,plan.summary));
     const buttons=dom("div","agent-buttons");
     const lines=[demo?"Site Signal　サンプル修正案":"Site Signal　修正案（未反映）",report.url,formatDate(report.checkedAt),plan.summary,""];
@@ -621,7 +710,7 @@
         const target=report.requestedUrl||report.url;
         if (busy) return;
         input.value=target;
-        execute(false,target,report);
+        execute(false,target,true);
       });
       buttons.append(repeat);
     }
@@ -643,7 +732,7 @@
     return section;
   }
 
-  function showReport(report, demo, engine, before, jumpToChart) {
+  function showReport(report, demo, engine, history, jumpToChart) {
     for(const href of downloads.splice(0)) URL.revokeObjectURL(href);
     const state = {status:"all",category:"all",query:""};
     const axes=scoreFields(report);
@@ -658,7 +747,51 @@
       note.prepend("n8nの起動中に、同じ判定ルールで"+report.checks.length+"項目を診断しました。");
     }
     find("result-target").textContent = report.url;
-    find("report-body").replaceChildren(buildPriorities(report, details.openCheck), buildRadar(report,axes,details.showField), buildAgent(report,demo,before), note, details.section);
+    const analysis = dom("div","comparison-view");
+    function display(previous) {
+      const comparison=prepareComparison(report,previous);
+      const chart=buildRadar(report,axes,details,comparison,demo);
+      const controls=dom("div","history-footer");
+      if (demo && window.SiteHistory) {
+        const toggle=dom("button","outline",comparison?"今回の結果だけを見る":"前回との比較例を見る");
+        toggle.type="button";
+        toggle.addEventListener("click",()=>{
+          display(comparison ? null : sampleBaseline(report));
+          const fresh=find("field-scores");
+          fresh.focus({preventScroll:true});
+          fresh.scrollIntoView({block:"start"});
+        });
+        controls.append(toggle);
+      } else if (!demo) {
+        const status = history.reason || (comparison
+          ? "直近の診断と比較しています。"
+          : "同じURLを再診断すると、前回と今回の結果を重ねて表示します。");
+        const save = history.storage==="local" ? "このブラウザに最大20件・30日間保存します。" : "比較履歴はこのページを開いている間のみ有効です。";
+        controls.append(dom("p","",status+" "+save));
+        const jump=dom("a","","履歴の管理");
+        jump.href="#history-settings";
+        jump.addEventListener("click",()=>{find("history-settings").open=true;});
+        controls.append(jump);
+      }
+      if (window.SiteWorkbench) {
+        const revise=dom("button","outline repair-jump",demo?"修正例を試す":"サイトの修正版を作る");
+        revise.type="button";
+        revise.addEventListener("click",()=>{
+          const editor=agent.querySelector(".repair-editor");
+          editor.open=true;
+          editor.querySelector("summary").focus({preventScroll:true});
+          editor.parentElement.scrollIntoView({block:"start"});
+        });
+        controls.append(revise);
+      }
+      analysis.replaceChildren(chart,controls);
+    }
+    const agent=buildAgent(report,demo);
+    display(history.before);
+    if (window.SiteWorkbench) {
+      agent.append(window.SiteWorkbench.build({report,demo,openCheck:details.openCheck,dom,scoredValue}));
+    }
+    find("report-body").replaceChildren(buildPriorities(report, details.openCheck), analysis, agent, note, details.section);
     find("result-title").textContent = demo ? "サンプル診断結果（"+report.checks.length+"項目）" : "診断結果";
     document.title = (demo ? "サンプル診断結果" : "診断結果") + " | Site Signal";
     prepareCsv(report, demo);
@@ -667,11 +800,11 @@
     (chart || find("result-title")).focus({ preventScroll: true });
     (chart || results).scrollIntoView({ block: "start" });
   }
-  async function execute(demo, url, before, jumpToChart = false) {
+  async function execute(demo, url, repeat=false, jumpToChart=false, example=false) {
     if (busy) return;
     clearError();
-    if (!before) results.hidden = true;
-    if (!before && csvLink.hasAttribute("href")) {
+    if (!repeat) results.hidden = true;
+    if (!repeat && csvLink.hasAttribute("href")) {
       URL.revokeObjectURL(csvLink.href);
       csvLink.removeAttribute("href");
     }
@@ -679,13 +812,21 @@
     setBusy(true, demo);
     let report;
     let engine;
+    let history={before:null};
+    find("clear-history").disabled=true;
     try {
       if (demo) {
         report = await readSample();
+        if (example) history.before=sampleBaseline(report);
       } else {
         const result = await requestJson("/api/check", jsonPost({ url }), 40000);
         engine = result.engine;
         report = validReport(result);
+        try {
+          history = await window.SiteHistory.record(report);
+        } catch {
+          history = {before:null,reason:"この診断の比較履歴は保存できませんでした。"};
+        }
       }
     } catch (cause) {
       const message = cause instanceof ReportError ? cause.message : cause?.name === "AbortError" ?
@@ -694,8 +835,9 @@
       showError(message);
     } finally {
       setBusy(false);
+      find("clear-history").disabled=false;
     }
-    if (report) showReport(report, demo, engine, before, jumpToChart);
+    if (report) showReport(report, demo, engine, history, jumpToChart || !!history.before);
   }
 
   form.addEventListener("submit", event => {
@@ -719,13 +861,30 @@
     refreshCatalog();
     document.addEventListener("visibilitychange", refreshCatalog);
   }
-  if (location.hash === "#sample-radar") execute(true, null, null, true);
+  find("clear-history").addEventListener("click",()=>{
+    if (busy || !window.SiteHistory) return;
+    const ok=window.SiteHistory.clear();
+    find("history-state").textContent=ok?"比較履歴を消去しました。":"ブラウザの履歴保存設定を確認してください。";
+    if (ok) {
+      results.hidden=true;
+      find("report-body").replaceChildren();
+      if (csvLink.hasAttribute("href")) URL.revokeObjectURL(csvLink.href);
+      csvLink.removeAttribute("href");
+      for (const href of downloads.splice(0)) URL.revokeObjectURL(href);
+      find("result-target").textContent="";
+      input.value="";
+      document.title = "Site Signal | Webサイトのセキュリティ設定診断";
+    }
+  });
+  if (location.hash === "#sample-radar" || location.hash === "#sample-compare") {
+    execute(true,null,false,true,location.hash === "#sample-compare");
+  }
   find("print").addEventListener("click", () => window.print());
   window.addEventListener("beforeprint", () => {
-    previouslyOpen = [...results.querySelectorAll("details")].map(row => [row, row.open]);
+    previouslyOpen = [...results.querySelectorAll("details")].filter(row=>!row.closest(".repair-editor")).map(row => [row, row.open]);
     previouslyOpen.forEach(([row]) => { row.open = true; });
   });
-  window.addEventListener("afterprint", () => { previouslyOpen.forEach(([row, open]) => { row.open = open; }); });
+  window.addEventListener("afterprint", () => { previouslyOpen.splice(0).forEach(([row, open]) => { row.open = open; }); });
 })();
 
 // This static illustration redraws only when its display size changes.

@@ -8,6 +8,10 @@
   <title>Site Signal | Webサイトのセキュリティ設定診断</title>
   <meta name="description" content="Webサイトの公開設定を基本127項目と追加項目で点検し、根拠と対策を表示します。">
   <link rel="stylesheet" href="./style.css">
+  <script src="./history.js" defer></script>
+  <script src="./repair.js" defer></script>
+  <script src="./local-zip.js" defer></script>
+  <script src="./workbench.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -31,6 +35,11 @@
             </div>
             <details class="entry-help"><summary>このURLで確認できる範囲</summary><p id="target-hint">入力ページと、そこから直接参照する同一オリジンのCSS・Webマニフェストを各1件まで確認します。公開版はDNSSECの確認にホスト名をCloudflareへ送ります。登録ドメインでは下層ページ・関連資料・公開DNSも診断します。</p></details>
           </form>
+          <details class="entry-help" id="history-settings"><summary>再診断と履歴の管理</summary>
+            <p>同じブラウザで前回の結果を比較します。URLの照合用の値と判定などを最大20件、30日間保存します。消去すると表示中の結果と読み込んだファイルも画面から消えます。共有端末では必要なファイルを保存してから履歴を消去してください。</p>
+            <button type="button" class="outline" id="clear-history">このブラウザの比較履歴を消去</button>
+            <span role="status" id="history-state"></span>
+          </details>
           <p id="progress" class="feedback" role="status" aria-live="polite"></p>
           <div id="error" class="error" role="alert" hidden></div>
           <noscript><p class="error">フォームを利用するには、JavaScriptを有効にしてください。</p></noscript>

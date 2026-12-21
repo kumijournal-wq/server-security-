@@ -12,6 +12,7 @@ import time
 from http.client import HTTPConnection
 from pathlib import Path
 from urllib.parse import urlsplit
+from zipfile import ZipFile
 
 from playwright.sync_api import sync_playwright
 
@@ -153,6 +154,27 @@ def live_browser_report(expected_engine):
         data = download.value.path().read_bytes()
         check_csv(data, report)
         print(f"Real HTTPS diagnosis and CSV: {count} rows, {len(data)} bytes, SHA256 {hashlib.sha256(data).hexdigest()}", flush=True)
+        # Reuse this response after a reload. Do not contact the target a second time.
+        page.route(ORIGIN + "/api/check", lambda route: route.fulfill(json=result))
+        page.reload()
+        page.locator("#target").fill(TARGET)
+        page.locator("#run").click()
+        page.locator(".radar-before polygon, .radar-before circle").first.wait_for(state="visible")
+        assert page.locator(".score-shift b").inner_text() == f"{report['score']} → {report['score']}点"
+        page.locator(".repair-jump").click()
+        page.locator(".repair-input input").set_input_files({
+            "name": "index.html", "mimeType": "text/html",
+            "buffer": b'<!doctype html><html><head><title>Test</title></head><body><a href="/" target="_blank">Test</a></body></html>'
+        })
+        page.locator(".edit-choice").filter(has_text="No.48").locator("input").check()
+        with page.expect_download() as changes:
+            page.locator(".repair-output > button").click()
+        with ZipFile(changes.value.path()) as archive:
+            assert set(archive.namelist()) == {"index.html", "SITE-SIGNAL-REVIEW.txt"}
+            html = archive.read("index.html")
+            assert b'rel="noopener"' in html and b'charset' not in html
+        assert page.evaluate("document.documentElement.scrollWidth") == 390
+        print("Repeat radar and local revision ZIP verified", flush=True)
         browser.close()
 
 
