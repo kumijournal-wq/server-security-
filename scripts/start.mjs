@@ -87,6 +87,7 @@ const onError=error=>{if (!stopping) {console.error(error.message);stop(1);}};
 async function main() {
   const hosted=process.argv.includes('--public') ? hostedGatewayConfig(process.env) : null;
   // A hosted instance must own its backend. The Mac launcher may reopen an existing one.
+  const cloudEnabled=Boolean(hosted&&process.env.SITE_SIGNAL_OWNER_SHA256);
   const current=hosted ? null : await currentPortal();
   if (stopping) return;
   if (current) {
@@ -124,7 +125,7 @@ async function main() {
     collector=makeCollector();
     await new Promise((resolve,reject)=>collector.once('error',reject).listen(17842,'127.0.0.1',resolve));
     if (stopping) return;
-    const handler=createPublicHandler({...hosted,directHosting:true});
+    const handler=createPublicHandler({...hosted,directHosting:true,advisory:cloudEnabled?()=>vulnerability?.handle:null});
     publicGateway=createHttpServer({requestTimeout:15000,headersTimeout:10000},handler);
     await new Promise((resolve,reject)=>publicGateway.once('error',reject).listen(hosted.port,'0.0.0.0',resolve));
     console.log('共有ルールで公開診断の受付を開始しました。');
@@ -133,7 +134,16 @@ async function main() {
   const metadata=JSON.parse(await readFile(join(dirname(await realpath(cli)),'../package.json'),'utf8'));
   if (metadata.name!=='n8n') throw Error('n8nを確認できません。');
   maintenance=await createMaintenance({directory:runtime,currentVersion:metadata.version});
-  if(!hosted && process.env.SITE_SIGNAL_VULNERABILITIES!=='off'){
+  if(cloudEnabled){
+    try {
+      const {hostedAdvisories}=await import('../vulnerability/hosted.mjs');
+      vulnerability=await hostedAdvisories({runtime,ready:()=>n8nReady&&!stopping});
+      console.log('Site Signal 所有者認証と専用保管先を確認しました。');
+    }catch(e){
+      const code=/^CHECKPOINT_[A-Z]+$/.test(e.code)?e.code:'CONFIG';
+      console.warn('Site Signal 管理機能を停止しました。設定と保管先を確認してください。',code);
+    }
+  }else if(!hosted && process.env.SITE_SIGNAL_VULNERABILITIES!=='off'){
     process.env.SITE_CHECK_N8N_BIN=cli;
     try {
       const {createVulnerabilityService}=await import('../vulnerability/service.mjs');
@@ -203,6 +213,11 @@ async function main() {
         if (stopping) return;
         n8nReady=true;
         vulnerability?.start();
+        if(!hosted&&vulnerability){
+          const protect=()=>import('./render-backup.mjs').then(m=>m.backupWhenDue()).catch(()=>console.warn('公開版のバックアップを再確認します。'));
+          void protect();
+          setInterval(protect,3600_000).unref();
+        }
         // A feed failure must not block a visitor's diagnosis.
         void fetch('http://127.0.0.1:17841/webhook/'+MAINTENANCE_HOOK,{
           method:'POST',headers:{'Content-Type':'application/json'},body:'{}',redirect:'error',

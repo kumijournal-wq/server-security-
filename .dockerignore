@@ -7,6 +7,12 @@
 !public/app.js
 !public/sample-data.js
 !public/sample.json
+!public/vulnerabilities.html
+!public/vulnerabilities.js
+!public/vulnerabilities.css
+!vulnerability/*.mjs
+!vulnerability/migrations/*.sql
+!workflows/vulnerability-sync.json
 !scripts/start.mjs
 !scripts/cloudflare-gateway.mjs
 !scripts/verify-container-parsers.mjs

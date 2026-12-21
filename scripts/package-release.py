@@ -45,7 +45,7 @@ def source_paths():
     paths = {Path(name) for name in (
         ".gitignore", ".env.example", ".dockerignore", "Dockerfile", "render.yaml", "README.md", "起動.command", "公開URLを開く.command", "deploy/cloudflare.md",
         "scripts/package-release.py", "scripts/install-public-agents.py", "scripts/verify-container.py",
-        ".github/workflows/container-smoke.yml", ".github/dependabot.yml", "public/sample.json",
+        ".github/workflows/container-smoke.yml", ".github/workflows/daily-advisories.yml", ".github/dependabot.yml", "public/sample.json",
         "配布/30項目の見直し.md", "配布/35項目の見直し.md", "配布/使い方.md", "配布/概要.md",
         "配布/site-check.json", "配布/security-maintenance.json", "配布/vulnerability-sync.json",
         "deploy/availability/worker.mjs", "deploy/availability/wrangler.jsonc",

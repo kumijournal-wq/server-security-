@@ -10,6 +10,7 @@ on:
       - .dockerignore
       - Dockerfile
       - render.yaml
+      - vulnerability/**
       - collector/**
       - fixtures/sample.json
       - public/**
@@ -52,7 +53,17 @@ jobs:
           "$RUNNER_TEMP/site-signal-browser/bin/pip" install --disable-pip-version-check playwright==1.56.0
       - name: Start a clean container with 512 MiB, no swap and 0.1 CPU
         run: |
-          docker run --detach --name site-signal --platform linux/amd64 \
+          docker network create signal-verify
+          docker run --detach --network signal-verify --name red-signaltest \
+            valkey/valkey:8.1.13-alpine@sha256:bed06242130285d540e3ab29a3a4128b72a05aeef0753d89320d5c1bd9a3998f \
+            valkey-server --save "" --appendonly no --maxmemory 25mb --maxmemory-policy noeviction
+          umask 077
+          openssl rand -hex 32 > "$RUNNER_TEMP/ci-owner"
+          export SITE_SIGNAL_OWNER_SHA256="$(tr -d '\n' < "$RUNNER_TEMP/ci-owner" | sha256sum | cut -d' ' -f1)"
+          export SITE_SIGNAL_SNAPSHOT_KEY="$(openssl rand -hex 32)"
+          docker run --detach --name site-signal --network signal-verify --platform linux/amd64 \
+            --env SITE_SIGNAL_OWNER_SHA256 --env SITE_SIGNAL_SNAPSHOT_KEY \
+            --env SITE_SIGNAL_REDIS_URL=redis://red-signaltest:6379 \
             --cpus 0.1 --memory 512m --memory-swap 512m \
             --publish 127.0.0.1:18080:8080 \
             --env SITE_CHECK_PUBLIC_ORIGIN=https://site-signal-ci.example \

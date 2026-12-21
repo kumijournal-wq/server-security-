@@ -57,7 +57,7 @@ function send(res, status, data, type='application/json; charset=utf-8') {
   res.end(typeof data === 'string' || Buffer.isBuffer(data) ? data : JSON.stringify(data));
 }
 function fail(res, status, code, message) { send(res,status,{ok:false,error:{code,message}}); }
-async function readJson(req, maxBytes = 4096) {
+export async function readJson(req, maxBytes = 4096) {
   if (Number(req.headers['content-length']) > maxBytes) throw Error('size');
   const parts = [];
   let length=0;
@@ -74,6 +74,9 @@ export function createGateway({port=WEB_PORT, callWebhook=fetch, isReady=()=>tru
   let pending=0;
   return createServer({requestTimeout:15000,headersTimeout:10000}, async (req,res) => {
     if (!hosts.has(req.headers.host)) return fail(res,403,'HOST','ローカルの診断画面から開いてください。');
+    if(hosted && enablePrivate() && req.url.startsWith('/internal/vulnerability/')){
+      return vulnerability(req,res,{send,fail,readJson,headers:responseHeaders});
+    }
     if(!hosted && enablePrivate() && (['/vulnerabilities','/vulnerabilities.js','/vulnerabilities.css'].includes(req.url) ||
       req.url.startsWith('/api/vulnerability/') || req.url.startsWith('/internal/vulnerability/'))){
       return vulnerability(req,res,{send,fail,readJson,headers:responseHeaders});

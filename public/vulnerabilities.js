@@ -167,7 +167,8 @@
     const admin = data.role === "admin";
     $("gate").hidden = true;
     $("dashboard").hidden = $("logout").hidden = false;
-    $("maintenance").hidden = $("sync").hidden = !admin;
+    $("maintenance").hidden = !admin||data.hosted===true;
+    $("sync").hidden = !admin;
     $("sync").textContent = data.running ? "同期中" : "手動同期";
     $("print").hidden = $("csv").hidden = admin;
     $("account").textContent = data.name;
@@ -440,7 +441,7 @@
     return Object.entries(editFields).map(([key,name])=>{
       const edited = item.editorial?.[key];
       const value = edited || generated[key] || official[key] || defaults[key];
-      const source = !value ? "" : edited ? "　管理者編集" : generated[key] ? "　AI生成" : official[key] ? "　公式" : "　定型文";
+      const source = !value ? "" : edited ? "　管理者編集" : generated[key] ? (item.ai?.model==="rules-ja-v1"?"　定型文":item.ai?.model==="readability-nb-ja-v1"?"　AIで表現選択":"　AI生成") : official[key] ? "　公式" : "　定型文";
       return [name+source,value];
     });
   }
@@ -480,12 +481,13 @@
     if (item.withdrawn) panel.append(el("p","v-alert","公式情報が撤回されたため、この内容は承認できません。"));
     panel.append(group("公式情報",note("JVNの原文は管理者の確認用です。転載や顧客への共有前に掲載条件を確認してください。"),official(item)));
     const aiLabels = {pending:"生成待ち",ready:"生成済み",failed:"生成失敗",off:"未設定"};
-    const ai = group("AIによる整理",note([aiLabels[item.aiStatus]||"未生成",item.ai?.model].filter(Boolean).join(" ／ ")));
+    const method=item.ai?.model==="readability-nb-ja-v1"?"公式情報に沿う候補から、軽量AIが日本語表現を選択":item.ai?.model==="rules-ja-v1"?"公式情報に基づく定型文":item.ai?.model;
+    const ai = group(state.data.hosted?"日本語の解説案":"AIによる整理",note([aiLabels[item.aiStatus]||"未生成",method].filter(Boolean).join(" ／ ")));
     if (item.ai) ai.append(fields(Object.entries(aiRows(item)).map(([k,v])=>[editFields[k],v])));
     const extras = el("details","v-extras");
     extras.append(el("summary",null,"編集する"));
     const form = el("form","v-edit");
-    form.append(note("空欄には生成済みのAI案や、利用可能な公式情報・定型文を使用します。編集すると再承認が必要です。"));
+    form.append(note("空欄には日本語の解説案や、利用可能な公式情報・定型文を使用します。編集すると再承認が必要です。"));
     const inputs = {};
     for (const [key,label] of Object.entries(editFields)) {
       const field = el("label","tool-label",label);
@@ -521,7 +523,7 @@
         enable:"再び顧客への表示と通知の対象になります。",disable:"顧客への表示を停止します。",
         reject:"この版を却下します。",edit:"編集を保存し、再承認まで顧客への表示を停止します。",
         rollback:"第"+extra.targetRevision+"版の編集内容だけを復元します。公式情報とAI案は現在のものを維持します。復元後は再承認が必要です。",
-        ai:"公式情報に基づきAI案を作成します。"};
+        ai:"公式情報に基づき日本語案を作成します。"};
       if (!window.confirm((item.cve || "管理ID "+item.id)+"　第"+item.revision+"版\n"+conf[action]+"\n続けますか？")) return;
       run(state,async()=>{
         await api(state,"items/"+item.id,{action,revision:item.revision,...extra,...(reason.value.trim()?{reason:reason.value.trim()}: {})});
@@ -529,7 +531,7 @@
       });
     }
     if (pending) {
-      if (!item.withdrawn) ai.append(button(item.ai?"AI案を再生成":"AI案を生成",()=>change("ai")));
+      if (!item.withdrawn) ai.append(button(state.data.hosted?"日本語案を作成":item.ai?"AI案を再生成":"AI案を生成",()=>change("ai")));
       if (!item.withdrawn) tools.append(button("承認して有効化",()=>change("approve"),"primary"));
       tools.append(button("却下",()=>change("reject")));
     }

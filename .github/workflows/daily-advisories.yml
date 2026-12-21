@@ -1,0 +1,80 @@
+name: Check daily advisory sync
+
+on:
+  schedule:
+    # UTC. Wake Render at 02:47 JST for n8n's 03:00 schedule. The two later
+    # checks give its delayed recovery runs a chance after transient failures.
+    - cron: '47 17 * * *'
+    - cron: '43 20,23 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: site-signal-daily-advisories
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'kumijournal-wq/server-security-' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 48
+    steps:
+      - name: Wait for the daily n8n import
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          // No checkout, authorization headers, user-supplied URLs or sync webhook.
+          const started = Date.now();
+          const minute = 60_000;
+          const today = new Date(started).setUTCHours(18, 0, 0, 0);
+          // The preflight must not accept yesterday's "updated" flag. A delayed
+          // run or a manual check outside that window can verify immediately.
+          const verifyAfter = today - started <= 15 * minute ? Math.max(started, today + 5000) : started;
+          const until = verifyAfter + 30 * minute;
+          async function get(path) {
+            const response = await fetch('https://site-signal-127.onrender.com' + path, {
+              method: 'GET', credentials: 'omit', cache: 'no-store', redirect: 'error',
+              signal: AbortSignal.timeout(20_000)
+            });
+            if (response.status !== 200 || !/^application\/json(?:;|$)/i.test(response.headers.get('content-type') || '')) {
+              await response.body?.cancel();
+              throw Error();
+            }
+            return response.json();
+          }
+          let state = '', verified = false;
+          while (Date.now() < until) {
+            let next = 'Waiting for Render';
+            try {
+              const health = await get('/health');
+              if (health.ready === true && health.workflowId === 'SiteSignalReview21') {
+                next = 'Waiting for n8n';
+                if (health.n8nReady === true) {
+                  next = 'Waiting for 03:00 JST';
+                  if (Date.now() >= verifyAfter) {
+                    next = 'Waiting for the daily advisory update';
+                    const result = await get('/api/vulnerability/freshness');
+                    if (result.ready === true && result.updated === true && result.running === false) {
+                      verified = true;
+                      break;
+                    }
+                  }
+                }
+              }
+            } catch {
+              // Do not include server responses or request details in public logs.
+              next = 'Waiting for a valid response';
+            }
+            if (next !== state) console.log(state = next);
+            const now = Date.now();
+            const due = now < verifyAfter ? verifyAfter : until;
+            await new Promise(resolve => setTimeout(resolve, Math.min(minute, Math.max(0, due - now))));
+          }
+          if (verified) {
+            console.log('Verified the daily advisory sync.');
+          } else {
+            console.error('::error::Daily advisory sync could not be verified. Check n8n and the private dashboard.');
+            process.exitCode = 1;
+          }
+          NODE

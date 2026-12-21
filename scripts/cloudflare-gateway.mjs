@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { isIP } from 'node:net';
 import { pathToFileURL } from 'node:url';
-import { responseHeaders, serveStatic, WEB_PORT, WORKFLOW_ID } from '../web/server.mjs';
+import { responseHeaders, serveStatic, readJson, WEB_PORT, WORKFLOW_ID } from '../web/server.mjs';
 
 const backend = 'http://127.0.0.1:' + WEB_PORT;
 export const TUNNEL_PORT = 17844;
@@ -78,7 +78,7 @@ async function readBody(req) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-export function createPublicHandler({ publicOrigin, approvedTargets = '', directHosting = false, fetchLocal = fetch, now = Date.now }) {
+export function createPublicHandler({ publicOrigin, approvedTargets = '', directHosting = false, advisory = null, fetchLocal = fetch, now = Date.now }) {
   const origin = parsePublicOrigin(publicOrigin);
   const hosts = parseApprovedHosts(approvedTargets, origin);
   const windowMs = 60_000;
@@ -112,6 +112,14 @@ export function createPublicHandler({ publicOrigin, approvedTargets = '', direct
 
   return async function handle(req, res) {
     if (req.headers.host !== origin.host) return fail(res, 403, 'HOST', '公開用の診断URLから開いてください。');
+    // Never route arbitrary paths or internal n8n callbacks through the public listener.
+    if (directHosting && advisory && (/^\/vulnerabilities(?:\.(?:js|css))?$/.test(req.url) ||
+        /^\/api\/vulnerability\/(?:dashboard|read|sync|backup|restore|inventory|freshness|items\/[1-9]\d{0,12})$/.test(req.url))) {
+      const handler=advisory();
+      if(!handler)return fail(res,503,'STARTING','登録資産の管理機能を準備しています。');
+      try{return await handler(req,res,{send:json,fail,readJson,headers:publicHeaders,origin:origin.origin});}
+      catch {if(!res.headersSent)return fail(res,503,'UNAVAILABLE','管理機能を一時的に利用できません。');res.destroy();return;}
+    }
     if (await serveStatic(req, res, publicHeaders)) return;
     const isHealth = (req.method === 'GET' || req.method === 'HEAD') && req.url === '/health';
     const isPost = req.method === 'POST' && jsonRoutes.has(req.url);

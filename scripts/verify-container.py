@@ -4,6 +4,7 @@ import codecs
 import csv
 import hashlib
 import io
+import os
 import json
 import shutil
 import subprocess
@@ -156,8 +157,31 @@ if __name__ == "__main__":
         status, _, body = request("/api/sample", "POST", b"{}", {"Content-Type": "application/json", "Origin": ORIGIN})
         assert status == 200 and json.loads(body) == {**sample, "engine": engine}
         print(f"{engine} sample matches all 127 published checks", flush=True)
-        for path in ("/maintenance", "/api/maintenance", "/internal/updates/collect",
-                     "/vulnerabilities", "/vulnerabilities.js", "/vulnerabilities.css",
-                     "/api/vulnerability/dashboard", "/api/vulnerability/sync", "/internal/vulnerability/begin"):
+        for path in ("/maintenance", "/api/maintenance", "/internal/updates/collect", "/internal/vulnerability/begin"):
             assert request(path)[0] == 404
         live_browser_report(engine)
+    owner_file = Path(os.environ["RUNNER_TEMP"]) / "ci-owner" if "RUNNER_TEMP" in os.environ else None
+    if owner_file and owner_file.is_file():
+        owner = {"Authorization": "Bearer " + owner_file.read_text().strip()}
+        assert request("/vulnerabilities")[0] == 200
+        for path in ("dashboard", "items/1", "backup"):
+            assert request("/api/vulnerability/" + path)[0] == 401
+        for path in ("sync", "inventory"):
+            assert request("/api/vulnerability/" + path, "POST", b"{}", {"Content-Type":"application/json"})[0] == 401
+        for _ in range(110):
+            status, _, body = request("/api/vulnerability/dashboard", headers=owner)
+            assert status == 200, status
+            data = json.loads(body)
+            assert data["role"] == "admin" and data["hosted"] is True
+            if not data["running"] and all(s["lastAttemptAt"] for s in data["sources"]):
+                assert all(not item["active"] for item in data["items"])
+                print("n8n calendar catch-up finished", [(s["name"], s["status"]) for s in data["sources"]], flush=True)
+                if data["lastSuccessAt"]:
+                    status, _, image = request("/api/vulnerability/backup", headers=owner)
+                    assert status == 200 and image.startswith(b"SSV1")
+                break
+            time.sleep(4)
+        else:
+            raise RuntimeError("n8n did not finish the advisory workflow")
+        assert int(subprocess.check_output(["docker","exec","red-signaltest","valkey-cli","STRLEN","sitesignal:{advisories}:current"])) > 32
+        print("Private routes and encrypted Key Value persistence verified",flush=True)

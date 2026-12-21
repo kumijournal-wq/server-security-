@@ -23,6 +23,10 @@
     vulnerability.href="/vulnerabilities"; vulnerability.textContent="登録資産・脆弱性情報";
     document.querySelector(".footer-inner").append(ledger, vulnerability);
     find("target-hint").textContent = "このローカル版では、管理しているサイトのURLを入力すると、下層ページ・関連資料・公開DNSを含む詳細診断を行います。";
+  } else if(location.origin==="https://site-signal-127.onrender.com"){
+    const account=document.createElement("a");
+    account.href="/vulnerabilities";account.textContent="登録資産のレポート";
+    document.querySelector(".footer-inner").append(account);
   }
   let busy = false;
   let previouslyOpen = [];

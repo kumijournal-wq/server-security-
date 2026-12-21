@@ -10,7 +10,9 @@ COPY scripts/engine.mjs scripts/startup-diagnosis.mjs ./scripts/
 COPY public/ ./public/
 COPY scripts/start.mjs scripts/cloudflare-gateway.mjs scripts/verify-container-parsers.mjs ./scripts/
 COPY web/server.mjs ./web/
-COPY workflows/site-check.json workflows/security-maintenance.json ./workflows/
+COPY workflows/site-check.json workflows/security-maintenance.json workflows/vulnerability-sync.json ./workflows/
+COPY vulnerability/*.mjs ./vulnerability/
+COPY vulnerability/migrations/*.sql ./vulnerability/migrations/
 COPY hardening/*.js ./hardening/
 COPY security/*.mjs security/asvs-baseline.json ./security/
 
@@ -22,7 +24,8 @@ RUN --mount=type=bind,source=Dockerfile,target=/tmp/site-signal.Dockerfile \
     test "$(id -u)" != 0 && test -w .runtime && test ! -w ./scripts && \
     read -r instruction image < /tmp/site-signal.Dockerfile && test "$instruction" = FROM && \
     version=${image#n8nio/n8n:} && test "$N8N_RELEASE_TYPE" = stable && \
-    test "$(n8n --version)" = "${version%@*}" && node scripts/verify-container-parsers.mjs
+    test "$(n8n --version)" = "${version%@*}" && node scripts/verify-container-parsers.mjs && \
+    node --input-type=module -e "await import('./vulnerability/hosted.mjs')"
 
 EXPOSE 8080
 ENTRYPOINT ["tini", "--"]
