@@ -189,6 +189,9 @@ test('approved customer report and CSV respect tenant isolation and unconfirmed 
   await click('CSV出力');
   const exportText = await csv();
   assert.match(exportText,/'=test-北/);
+  assert.match(exportText,/Site Signal（管理者承認済み）／ AIを使用した箇所/);
+  assert.match(exportText,/すべての脆弱性の検出/);
+  assert.match(w.document.body.textContent,/uses the NVD API but is not endorsed/);
   assert.doesNotMatch(exportText,/南|JVNここだけ|javascript:/);
   assert.equal(exportText.trim().split('\r\n').length,3);
   await click('お知らせ');

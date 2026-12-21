@@ -186,7 +186,11 @@ async function main() {
   }
   if (stopping) return;
   if (!hosted) launch([join(base,'collector/server.mjs')],{...env,SITE_CHECK_N8N_BIN:cli,HOST:'127.0.0.1',PORT:'17842'},true).catch(onError);
-  launch([cli,'start'],env,true).catch(onError);
+  // Under a 512 MiB cgroup the default V8 old-space limit (~256 MiB) can
+  // abort n8n during workflow activation. Keep the increase local to this
+  // child: no NODE_OPTIONS propagation to the gateway or task runner.
+  const startFlags=hosted?['--max-old-space-size=288']:[];
+  launch([...startFlags,cli,'start'],env,true).catch(onError);
   console.log('n8nの起動と診断ワークフローの準備を待っています。');
   const deadline=Date.now()+600000;
   while (Date.now()<deadline && !stopping) {

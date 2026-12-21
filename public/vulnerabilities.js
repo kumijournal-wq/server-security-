@@ -580,7 +580,7 @@
         [unresolved?"判定できない理由":"照合の根拠",row.reason],
         ["悪用の確認",row.kev?"KEV掲載あり":"掲載未確認"],["日本語要約",row.summaryJa],
         ["想定される影響",row.impact],["優先度の説明",row.priorityNote],["補足説明",row.plain],
-        ["公式参照",refs(row)],["確認日時",stamp(row.checkedAt)]
+        ["解説の作成元",row.explanationBy],["公式参照",refs(row)],["確認日時",stamp(row.checkedAt)]
       ]));
       (unresolved?unknown:issues).append(card);
     }
@@ -598,18 +598,19 @@
     return '"'+text.replaceAll('"','""')+'"';
   }
   function customerCsv(data) {
+    const notice=document.querySelector(".service-note").textContent;
     const sources = data.sources.map(x=>x.name+"（"+(sourceStatus[x.status]||"未確認")+"）").join(" ／ ");
     const rows = [["資産","製品","バージョン","CVE番号","脆弱性名称","危険度","CVSS","KEV掲載","対応優先度","照合理由",
-      "日本語要約","想定される影響","推奨対応","優先度の説明","補足説明","公式参照URL","確認日時","参照データベースと同期状況","最終同期成功日時","参照件数"]];
+      "日本語要約","想定される影響","推奨対応","優先度の説明","補足説明","公式参照URL","確認日時","参照データベースと同期状況","最終同期成功日時","参照件数","解説の作成元","注意事項"]];
     for (const item of orderedFindings(data)) {
       rows.push([item.asset,item.product,item.version||"未確認",item.cve,item.title,severity[item.severity]||"情報不足",item.cvss,
         item.kev?"掲載あり":"掲載未確認",item.priority,item.reason,item.summaryJa,item.impact,item.remediation,item.priorityNote,item.plain,
-        item.refs?.map(safeURL).filter(Boolean).join(" "),item.checkedAt||data.checkedAt,sources,data.lastSuccessAt,data.references]);
+        item.refs?.map(safeURL).filter(Boolean).join(" "),item.checkedAt||data.checkedAt,sources,data.lastSuccessAt,data.references,item.explanationBy,notice]);
     }
     function noResult(name,product,version,reason) {
-      rows.push([name,product,version,"","","","","","要確認",reason,"","","","","","",data.checkedAt,sources,data.lastSuccessAt,data.references]);
+      rows.push([name,product,version,"","","","","","要確認",reason,"","","","","","",data.checkedAt,sources,data.lastSuccessAt,data.references,"",notice]);
     }
-    for (const row of data.unknown) noResult(row.asset,"","",row.reason);
+    for (const row of data.unknown) noResult(row.asset,row.product,row.version||"未確認",row.reason);
     if (rows.length===1) noResult("","","","影響を確認できた情報はありません。登録内容と同期状況を確認してください。");
     return new Blob(["\uFEFF",rows.map(r=>r.map(csvCell).join(",")).join("\r\n"),"\r\n"],{type:"text/csv;charset=utf-8"});
   }
