@@ -12,6 +12,9 @@
   <script src="./repair.js" defer></script>
   <script src="./local-zip.js" defer></script>
   <script src="./workbench.js" defer></script>
+  <script src="./wp-server.js" defer></script>
+  <script src="./wp-plugin.js" defer></script>
+  <script src="./wordpress.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -40,6 +43,7 @@
             <button type="button" class="outline" id="clear-history">このブラウザの比較履歴を消去</button>
             <span role="status" id="history-state"></span>
           </details>
+          <button type="button" id="wp-example" class="wp-example">WordPressの修正例を見る <span aria-hidden="true">↗</span></button>
           <p id="progress" class="feedback" role="status" aria-live="polite"></p>
           <div id="error" class="error" role="alert" hidden></div>
           <noscript><p class="error">フォームを利用するには、JavaScriptを有効にしてください。</p></noscript>

@@ -9,6 +9,10 @@
 !public/repair.js
 !public/local-zip.js
 !public/workbench.js
+!public/wp-plugin.js
+!public/wp-server.js
+!public/wordpress.js
+!public/wp-sample.js
 !public/sample-data.js
 !public/sample.json
 !public/vulnerabilities.html

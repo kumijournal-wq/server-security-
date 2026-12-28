@@ -40,7 +40,7 @@
   function setBusy(active, demo = false) {
     busy = active;
     form.setAttribute("aria-busy", String(active));
-    run.disabled = sample.disabled = input.disabled = active;
+    run.disabled = sample.disabled = input.disabled = find("wp-example").disabled = active;
     run.textContent = active && !demo ? "診断中…" : "診断を開始";
     progress.textContent = active ? (demo ? "サンプル結果を読み込んでいます。" : "指定したページの応答を確認しています。") : "";
   }
@@ -143,6 +143,18 @@
       });
     }
     return validReport(window.SITE_CHECK_SAMPLE);
+  }
+  async function readWpSample() {
+    if(!window.SITE_WP_SAMPLE) {
+      await new Promise((resolve,reject)=>{
+        const script=dom("script");
+        script.src="./wp-sample.js";
+        script.onload=resolve;
+        script.onerror=()=>{script.remove();reject(new ReportError("WordPressの修正例を開けません。ページを更新してください。"));};
+        document.head.append(script);
+      });
+    }
+    return validReport(window.SITE_WP_SAMPLE);
   }
   async function readSample() {
     if (location.protocol !== "file:") {
@@ -732,11 +744,11 @@
     return section;
   }
 
-  function showReport(report, demo, engine, history, jumpToChart) {
+  function showReport(report, demo, engine, history, jumpToChart, wpDemo) {
     for(const href of downloads.splice(0)) URL.revokeObjectURL(href);
     const state = {status:"all",category:"all",query:""};
     const axes=scoreFields(report);
-    const details=buildChecks(report.checks,state,demo ? report.revision : 0,axes);
+    const details=buildChecks(report.checks,state,demo && !wpDemo ? report.revision : 0,axes);
     const note=dom("p","review-note","採点対象は、公開情報から判定できた項目です。「判定不能」の項目を開くと、確認できなかった理由と対策を表示します。");
     if (!demo) {
       catalogRequest++;
@@ -752,7 +764,7 @@
       const comparison=prepareComparison(report,previous);
       const chart=buildRadar(report,axes,details,comparison,demo);
       const controls=dom("div","history-footer");
-      if (demo && window.SiteHistory) {
+      if (demo && !wpDemo && window.SiteHistory) {
         const toggle=dom("button","outline",comparison?"今回の結果だけを見る":"前回との比較例を見る");
         toggle.type="button";
         toggle.addEventListener("click",()=>{
@@ -773,7 +785,13 @@
         jump.addEventListener("click",()=>{find("history-settings").open=true;});
         controls.append(jump);
       }
-      if (window.SiteWorkbench) {
+      if (window.SiteWordPress) {
+        const jump=dom("button","outline wp-jump","WordPress・サーバー設定");
+        jump.type="button";
+        jump.addEventListener("click",openWp);
+        controls.append(jump);
+      }
+      if (window.SiteWorkbench && !wpDemo) {
         const revise=dom("button","outline repair-jump",demo?"修正例を試す":"サイトの修正版を作る");
         revise.type="button";
         revise.addEventListener("click",()=>{
@@ -787,15 +805,27 @@
       analysis.replaceChildren(chart,controls);
     }
     const agent=buildAgent(report,demo);
-    display(history.before);
-    if (window.SiteWorkbench) {
-      agent.append(window.SiteWorkbench.build({report,demo,openCheck:details.openCheck,dom,scoredValue}));
+    const context={report,demo,wpDemo,openCheck:details.openCheck,dom,scoredValue};
+    function openWp() {
+      const group=agent.querySelector(".wp-kit");
+      if(!group)return;
+      group.open=true;
+      group.querySelector("summary").focus({preventScroll:true});
+      group.scrollIntoView({block:"start"});
     }
+    display(history.before);
+    if (window.SiteWordPress) agent.append(window.SiteWordPress.build(context));
+    if (window.SiteWorkbench && !wpDemo) agent.append(window.SiteWorkbench.build(context));
     find("report-body").replaceChildren(buildPriorities(report, details.openCheck), analysis, agent, note, details.section);
     find("result-title").textContent = demo ? "サンプル診断結果（"+report.checks.length+"項目）" : "診断結果";
     document.title = (demo ? "サンプル診断結果" : "診断結果") + " | Site Signal";
     prepareCsv(report, demo);
     results.hidden = false;
+    if(wpDemo && window.SiteWordPress) {
+      find("result-title").textContent="WordPressのサンプル診断結果";
+      openWp();
+      return;
+    }
     const chart = jumpToChart ? find("field-scores") : null;
     (chart || find("result-title")).focus({ preventScroll: true });
     (chart || results).scrollIntoView({ block: "start" });
@@ -816,8 +846,8 @@
     find("clear-history").disabled=true;
     try {
       if (demo) {
-        report = await readSample();
-        if (example) history.before=sampleBaseline(report);
+        report = example==="wordpress" ? await readWpSample() : await readSample();
+        if (example===true) history.before=sampleBaseline(report);
       } else {
         const result = await requestJson("/api/check", jsonPost({ url }), 40000);
         engine = result.engine;
@@ -837,7 +867,7 @@
       setBusy(false);
       find("clear-history").disabled=false;
     }
-    if (report) showReport(report, demo, engine, history, jumpToChart || !!history.before);
+    if (report) showReport(report, demo, engine, history, jumpToChart || !!history.before, demo && example==="wordpress");
   }
 
   form.addEventListener("submit", event => {
@@ -854,6 +884,8 @@
     execute(false, url);
   });
   sample.addEventListener("click", () => execute(true));
+  const wpExample=()=>execute(true,null,false,false,"wordpress");
+  find("wp-example").addEventListener("click",wpExample);
   input.addEventListener("input", clearError);
   // Only accept clicks after the form can submit the URL through the diagnostic API.
   setBusy(false);
@@ -876,12 +908,13 @@
       document.title = "Site Signal | Webサイトのセキュリティ設定診断";
     }
   });
-  if (location.hash === "#sample-radar" || location.hash === "#sample-compare") {
+  if (location.hash === "#sample-wordpress") wpExample();
+  else if (location.hash === "#sample-radar" || location.hash === "#sample-compare") {
     execute(true,null,false,true,location.hash === "#sample-compare");
   }
   find("print").addEventListener("click", () => window.print());
   window.addEventListener("beforeprint", () => {
-    previouslyOpen = [...results.querySelectorAll("details")].filter(row=>!row.closest(".repair-editor")).map(row => [row, row.open]);
+    previouslyOpen = [...results.querySelectorAll("details")].filter(row=>!row.closest(".repair-editor,.wp-kit")).map(row => [row, row.open]);
     previouslyOpen.forEach(([row]) => { row.open = true; });
   });
   window.addEventListener("afterprint", () => { previouslyOpen.splice(0).forEach(([row, open]) => { row.open = open; }); });

@@ -18,7 +18,9 @@
     catch { throw Error(utf8); }
   }
   function validateText(bytes) {
-    check(!/[\x00-\x08\x0b\x0e-\x1f]/.test(decode(bytes)), utf8);
+    const value = decode(bytes);
+    check(!/[\x00-\x08\x0b\x0e-\x1f]/.test(value), utf8);
+    return value;
   }
   const table = Uint32Array.from({length:256}, (_,n) => {
     for (let i=0;i<8;i++) n = (n >>> 1) ^ ((n & 1) ? 0xedb88320 : 0);
@@ -186,8 +188,8 @@
   function write(entries) {
     check(Array.isArray(entries) && entries.length > 0 && entries.length <= 101,limit);
     const encoder = new TextEncoder(), register = pathRegistry();
-    let size = 0, total = 0, notes = 0;
-    const items = entries.map(entry => {
+    let total = 0, notes = 0;
+    const checked = entries.map(entry => {
       check(entry && typeof entry.name === "string" && entry.name.length <= 1024,unsafe);
       const {name,bytes} = entry;
       const path = encoder.encode(name);
@@ -199,11 +201,60 @@
       if (kind === "site") total+=bytes.length;
       check(notes <= 1 && bytes.length <= 2*MiB && total <= 8*MiB,limit);
       validateText(bytes);
+      return {path,bytes};
+    });
+    check(checked.length-notes <= 100,limit);
+    return storedZip(checked);
+  }
+
+  // Separate from uploaded site files. The only non-text entry is a ZIP built
+  // here from the plugin renderer, and all output paths are fixed.
+  function wordpress({plugin,files,review}) {
+    const presets = new Set(["site-signal.nginx.conf","site-signal.htaccess.example"]);
+    const allowed = new Set([...presets,"wp-config.settings.txt","php-settings.ini"]);
+    const bad = "WordPressの出力内容を確認してください。設定ファイルの重複や異なるサーバー設定の混在はできません。";
+    check(typeof plugin === "string" && Array.isArray(files) && files.length <= 3,bad);
+    const encoder = new TextEncoder();
+    let total = 0;
+    function text(value) {
+      check(typeof value === "string",bad);
+      check(value.length <= 2*MiB,limit);
+      check(value.trim(),bad);
+      const bytes = encoder.encode(value);
+      total += bytes.length;
+      check(bytes.length <= 2*MiB && total <= 8*MiB,limit);
+      check(validateText(bytes) === value,utf8);
+      return bytes;
+    }
+    const entry = (name,bytes) => ({path:encoder.encode(name),bytes});
+    const entries = [entry("SITE-SIGNAL-REVIEW.txt",text(review))];
+    let install = null;
+    if (plugin) {
+      const bytes = text(plugin);
+      const header = new TextDecoder().decode(bytes.subarray(0,8192));
+      check(/^<\?php\s/.test(plugin) &&
+        /(?:^|\n)[ \t/*#@]*Plugin Name:[ \t]*\S/i.test(header),bad);
+      install = storedZip([entry("site-signal-wp/site-signal-wp.php",bytes)]);
+      entries.push(entry("site-signal-wp.zip",install));
+    }
+    for (const file of files) {
+      const {name,content} = file || {};
+      check(allowed.delete(name),bad);
+      if (presets.has(name)) for (const preset of presets) allowed.delete(preset);
+      entries.push(entry("settings/"+name,text(content)));
+    }
+    return {bundle:storedZip(entries),plugin:install};
+  }
+
+  // Keep the binary writer private. Both callers validate their own paths,
+  // file counts and content before reaching this point.
+  function storedZip(entries) {
+    let size = 0;
+    const items = entries.map(({path,bytes}) => {
       const offset = size;
       size += 30+path.length+bytes.length;
       return {path,bytes,offset,crc:crc32(bytes)};
     });
-    check(items.length-notes <= 100,limit);
     const central = size;
     for (const item of items) size+=46+item.path.length;
     const out = new Uint8Array(size+22), view = new DataView(out.buffer);
@@ -237,7 +288,7 @@
     return out;
   }
 
-  const api = Object.freeze({read,write});
+  const api = Object.freeze({read,write,wordpress});
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else globalThis.SiteArchive = api;
 })();

@@ -230,7 +230,7 @@
         if (selected.length) review(selected);
       });
       label.append(file);controls.append(label);
-      editor.append(dom("p","","UTF-8の .html / .htm と直下の _headers に対応。ZIPは25 MiBまで、対象は100ファイル、各2 MiB、合計8 MiBまで。PHPやCMSの処理・DNS・サーバー設定は個別に確認します。"));
+      editor.append(dom("p","","UTF-8の .html / .htm と直下の _headers に対応。ZIPは25 MiBまで、対象は100ファイル、各2 MiB、合計8 MiBまで。WordPressやサーバー設定は上の専用メニューから修正案を作成できます。"));
     }
     controls.append(clear);
     editor.append(controls,message,output);

@@ -175,6 +175,27 @@ def live_browser_report(expected_engine):
             assert b'rel="noopener"' in html and b'charset' not in html
         assert page.evaluate("document.documentElement.scrollWidth") == 390
         print("Repeat radar and local revision ZIP verified", flush=True)
+        page.locator("#wp-example").click()
+        page.locator(".wp-meter strong").first.wait_for(state="visible")
+        assert page.locator(".wp-meter strong").all_text_contents() == ["86点", "91点", "90点以上"]
+        assert page.locator(".wp-host select").input_value() == "apache"
+        assert page.locator(".wp-file").count() == 5
+        assert page.evaluate("document.documentElement.scrollWidth") == 390
+        for host in ("apache", "nginx", "managed"):
+            page.locator(".wp-host select").select_option(host)
+            assert page.locator(".wp-meter strong").nth(1).text_content() == ("89点" if host == "managed" else "91点")
+            with page.expect_download() as package:
+                page.locator(".wp-export .primary").click()
+            with ZipFile(package.value.path()) as bundle:
+                assert bundle.testzip() is None
+                assert ("settings/site-signal.nginx.conf" in bundle.namelist()) == (host == "nginx")
+                assert ("settings/site-signal.htaccess.example" in bundle.namelist()) == (host == "apache")
+                assert {"settings/php-settings.ini", "settings/wp-config.settings.txt", "SITE-SIGNAL-REVIEW.txt"} <= set(bundle.namelist())
+                with ZipFile(io.BytesIO(bundle.read("site-signal-wp.zip"))) as plugin:
+                    assert plugin.namelist() == ["site-signal-wp/site-signal-wp.php"]
+                    assert b"Plugin Name:" in plugin.read(plugin.namelist()[0])
+            assert page.evaluate("document.documentElement.scrollWidth") == 390
+        print("WordPress review ZIP and plugin checked for Apache, NGINX and managed hosting", flush=True)
         browser.close()
 
 
